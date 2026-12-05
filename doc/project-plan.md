@@ -134,7 +134,7 @@ n- **GitHub OAuth Device Flow**, no client secret required.
 ### 4.3 Duplicate Detection
 
 - **Merged reports**: query repo contents at
-  `/reports/{set}/{number}/` (or `/reports/_unlisted/{set}/{hash}/`) via GitHub Contents API.
+  `/reports/{set}/{number}/` (or `/reports/_unlisted/{set}/{hash}/`) as a single commit via GitHub's git data API (blobs → tree → commit).
 - **Open PRs**: GitHub Search API,
   `search/issues?q=repo:{org}/{repo}+type:pr+state:open+{set}+{number}`, refined by checking the PR's changed files
   list.
@@ -383,7 +383,7 @@ blank textarea.
   submitted is just... not submitted (could add "save draft to localStorage" as a small nice-to-have, not required for
   MVP).
 - Scryfall API calls: direct fetch, read-only, no auth needed.
-- GitHub API calls: REST (Contents API for commits, Search API for dedup, Issues/PRs API for comments/reactions), via
+- GitHub API calls: REST (git data API for commits, Search API for dedup, Issues/PRs API for comments/reactions), via
   Device Flow token.
 - **CORS relay** (see §4.1): one small function deployed separately from the SPA, only touched during token
   acquisition. Cloudflare Workers is a good fit — free tier, no database, official "CORS header proxy" example to

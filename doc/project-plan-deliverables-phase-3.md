@@ -42,7 +42,7 @@ them.
   now accepts static `options`. `unlisted_printing` fills the report's `unlisted` block (see `ai/decisions.md`).
 - Item 3: `src/lib/duplicates.ts` + `src/components/DuplicateCheck.tsx`, shown between card lookup and wizard.
 - Item 5: **code done, deployment still open** — `src/lib/deviceFlow.ts`, `relay/` (Cloudflare Worker), and
-  `GitHubConnect` switches to Device Flow once `VITE_GITHUB_CLIENT_ID` / `VITE_CORS_RELAY_URL` are set. The relay
+  `GitHubConnect` switches to Device Flow once `VITE_CORS_RELAY_URL` is set (the client id lives on the relay). The relay
   still has to be deployed and an OAuth App registered (`relay/README.md`); tick this box when that is done.
 - Item 6: `src/components/MythicToolCheck.tsx`, rendered in `DuplicateCheck` below the known-reports list. It
   links to `https://mythic.tools/cards/search?q={name}` (the site is mythic.tools — see `ai/decisions.md`).

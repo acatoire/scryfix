@@ -404,9 +404,27 @@ Mythic Tools checkbox, no database registry.
 ## Device Flow needs a deployed relay; the PAT form stays as fallback
 
 `src/lib/deviceFlow.ts` + `relay/worker.js` implement §4.1, but the relay must be deployed by hand and
-`VITE_GITHUB_CLIENT_ID` / `VITE_CORS_RELAY_URL` set at build time (see `relay/README.md`). Until they are,
-`GitHubConnect` shows the dev PAT form, so nothing breaks in an unconfigured build. The relay origin is
-added to the production CSP `connect-src` in `vite.config.ts` only when configured.
+`VITE_CORS_RELAY_URL` set at build time (see `relay/README.md`). Until it is, `GitHubConnect` shows the dev
+PAT form, so nothing breaks in an unconfigured build. The relay origin is added to the production CSP
+`connect-src` in `vite.config.ts` only when configured — read with `loadEnv`, the same source as
+`import.meta.env`, so a value in a `.env` file can't be used by the app yet missing from the CSP.
+
+Rules the relay and its client follow (set while updating PR #10):
+
+- **The relay is not a proxy.** It rebuilds the request: client id (`GITHUB_CLIENT_ID` in
+  `wrangler.toml`), scope and grant type are fixed server-side, and only the device code comes from the
+  caller. The first version forwarded the caller's body as-is, so anyone could run *any* OAuth app's
+  device flow, or any other grant, through our Worker — the `Origin` check only restrains browsers. This
+  is also why the site no longer has a `VITE_GITHUB_CLIENT_ID`.
+- **Nothing from the response is trusted for navigation or pacing**: the link shown to the user is the
+  constant `https://github.com/login/device`, the polling interval is clamped to 5–60 s and the lifetime
+  to 15 min.
+- **Polling always ends**: `DeviceFlowConnect` aborts it on Cancel and on unmount (it used to keep
+  calling the relay for up to 15 minutes after the user left the screen). One dropped request or 5xx does
+  not end the sign-in — five in a row do.
+- Session restore (`useRestoredSession`) is shared by the PAT form and the Device Flow form.
+- The Worker has no rate limit of its own; a Cloudflare rate-limiting rule is a deployment step
+  (`relay/README.md`). Not verified: nothing here has run against a deployed relay or a real OAuth App.
 
 ## "+1" on reports only covers open PRs
 

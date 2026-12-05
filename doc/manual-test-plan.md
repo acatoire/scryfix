@@ -218,6 +218,33 @@ _Last change: session restored after a reload, Disconnect button, token hint now
    finishes, wait for the error, go back online and click "Submit as GitHub PR" again. It succeeds,
    and the PR still has exactly one commit. "Error details" under the error never shows your token.
 
+### Device Flow sign-in (only once the relay is deployed)
+
+_Last change: first version — sign-in by code through the CORS relay (PR #10)._
+
+Needs a registered OAuth App, the deployed `relay/` Worker and a build made with
+`VITE_CORS_RELAY_URL` (see `relay/README.md`). Without them the app shows the token form of
+steps 1–3 above, and this subsection does not apply.
+
+1. The review screen shows "Sign in with GitHub" instead of the token field. Click it: a code
+   (`XXXX-XXXX`) and a link to `https://github.com/login/device` appear.
+2. Open the link, enter the code, authorize the app. Back on Scryfix, within a few seconds:
+   "Connected as {you}". The authorization page on GitHub named **Scryfix's** OAuth App and asked
+   for access to public repositories only.
+3. Reload the page and come back to a review screen: still connected, no new code asked.
+4. Start a sign-in and click "Cancel": the code disappears, no error is shown, and in the network
+   tab the requests to the relay stop.
+5. Start a sign-in, then click "Start a new report": requests to the relay stop too.
+6. Start a sign-in, go offline for ~10 seconds, go back online, then authorize on GitHub: the
+   sign-in still completes.
+7. Start a sign-in and click "Cancel" on GitHub's authorization page: "Sign-in was denied on
+   GitHub." and the button is back.
+8. In the production build's console: no CSP violation when the relay is called.
+9. Relay, from a terminal — each must be refused and none may reach GitHub with your values:
+   a POST to `/login/device/code` without an `Origin` header (403); with the right `Origin` and a
+   body `client_id=other&scope=repo` (answers, but GitHub's authorization page for the returned
+   code still shows Scryfix's app and public-repository access); a POST to any other path (404).
+
 ### Multi-card reports
 
 _Last change: first version — several cards in one pull request (PR #9)._

@@ -87,7 +87,8 @@ redeploy. `test.yml` runs on pull requests and on pushes to `main`. `vite.config
 from `/`. One-time repo setting required: Settings → Pages → Source → **GitHub Actions**. Once live, the URL goes in the
 root README's "Website" field.
 
-Build-time env vars (optional): `VITE_GITHUB_CLIENT_ID` (GitHub OAuth App with Device Flow enabled) and
-`VITE_CORS_RELAY_URL` (the deployed `relay/` Worker) switch the sign-in step from the dev PAT form to real Device Flow,
-and add the relay origin to the production CSP `connect-src`. Leave both unset to keep the PAT form. Deploying the relay
-and registering the OAuth App are manual steps — see [`relay/README.md`](../relay/README.md).
+Build-time env var (optional): `VITE_CORS_RELAY_URL` (the deployed `relay/` Worker) switches the sign-in step from the
+dev PAT form to real Device Flow, and adds the relay origin to the production CSP `connect-src`. Set it in the build's
+environment or in `scryfix/.env.production.local` — both are read the same way. Leave it unset to keep the PAT form. The
+OAuth App's client id is configured on the relay (`relay/wrangler.toml`), not in the site. Deploying the relay and
+registering the OAuth App are manual steps — see [`relay/README.md`](../relay/README.md).

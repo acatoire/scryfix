@@ -12,13 +12,17 @@ export interface OpenPullRequest {
   title: string
   htmlUrl: string
   headOwner: string
+  // A fork isn't necessarily named like upstream (GitHub renames it to e.g. `scryfix-1` when the
+  // user already owns a repo with that name), so never assume `upstream.repo` here.
+  headRepo: string
   headBranch: string
   author: string | null
   createdAt: string
 }
 
 export async function listOpenPullRequests(upstream: GitHubTarget): Promise<OpenPullRequest[]> {
-  const { data } = await octokit.pulls.list({
+  // Every page, not just the first 100 — one request per 100 open PRs.
+  const data = await octokit.paginate(octokit.pulls.list, {
     owner: upstream.owner,
     repo: upstream.repo,
     state: 'open',
@@ -29,6 +33,7 @@ export async function listOpenPullRequests(upstream: GitHubTarget): Promise<Open
     title: pr.title,
     htmlUrl: pr.html_url,
     headOwner: pr.head.repo?.owner.login ?? pr.head.label.split(':')[0],
+    headRepo: pr.head.repo?.name ?? upstream.repo,
     headBranch: pr.head.ref,
     author: pr.user?.login ?? null,
     createdAt: pr.created_at,
@@ -38,14 +43,19 @@ export async function listOpenPullRequests(upstream: GitHubTarget): Promise<Open
 // The report.json path isn't guaranteed by PR number alone — read it off the PR's own changed
 // files rather than guessing a path from the title/branch name.
 export async function findReportJsonPath(upstream: GitHubTarget, prNumber: number): Promise<string | null> {
-  const { data } = await octokit.pulls.listFiles({
-    owner: upstream.owner,
-    repo: upstream.repo,
-    pull_number: prNumber,
-    per_page: 100,
-  })
-  const reportFile = data.find((file) => file.filename.startsWith('reports/') && file.filename.endsWith('.json'))
-  return reportFile?.filename ?? null
+  const reportFiles = await octokit.paginate(
+    octokit.pulls.listFiles,
+    { owner: upstream.owner, repo: upstream.repo, pull_number: prNumber, per_page: 100 },
+    (response, done) => {
+      const found = response.data.filter(
+        (file) => file.filename.startsWith('reports/') && file.filename.endsWith('.json'),
+      )
+      // Stop at the first page that has one — no point spending requests on the rest of a big PR.
+      if (found.length > 0) done()
+      return found
+    },
+  )
+  return reportFiles[0]?.filename ?? null
 }
 
 export function rawFileUrl(owner: string, repo: string, ref: string, path: string): string {
@@ -65,24 +75,105 @@ export interface StatsSnapshot {
   repo_size_bytes: number
 }
 
+// The daily snapshot files live on their own branch, so their commits stay out of main's history.
+const STATS_BRANCH = 'stats'
+
 // Written by .github/workflows/stats-snapshot.yml — a static site can't compute "history" live, so
 // this is the one piece of dashboard data that isn't fetched fresh from the API on every visit.
 export async function getStatsHistory(upstream: GitHubTarget): Promise<StatsSnapshot[]> {
   try {
-    return await getRawJson<StatsSnapshot[]>(upstream.owner, upstream.repo, 'main', 'stats/history.json')
+    return await getRawJson<StatsSnapshot[]>(upstream.owner, upstream.repo, STATS_BRANCH, 'history.json')
   } catch {
     return []
   }
 }
 
-// Most recent PR the account opened against the upstream repo — feeds the "minimum delay between
-// submissions" gate (doc/project-plan.md §4.2). Null when the account has none yet.
-export async function getLastPullRequestDate(upstream: GitHubTarget, username: string): Promise<string | null> {
-  const { data } = await octokit.search.issuesAndPullRequests({
-    q: `repo:${upstream.owner}/${upstream.repo} type:pr author:${username}`,
-    sort: 'created',
-    order: 'desc',
-    per_page: 1,
-  })
-  return data.items[0]?.created_at ?? null
+// One entry per open PR on the repo — report PRs and ordinary code PRs alike. `reportPath` is null
+// for a PR that carries no report.json, which is what lets the dashboard skip it without asking.
+export interface IndexedPullRequest extends OpenPullRequest {
+  reportPath: string | null
+}
+
+export interface OpenReportsIndex {
+  generatedAt: string
+  pullRequests: IndexedPullRequest[]
+}
+
+interface RawIndexEntry {
+  number: number
+  title: string
+  html_url: string
+  head_owner: string | null
+  head_repo: string | null
+  head_branch: string
+  author: string | null
+  created_at: string
+  report_path: string | null
+}
+
+function isRawIndexEntry(entry: unknown): entry is RawIndexEntry {
+  if (typeof entry !== 'object' || entry === null) return false
+  const e = entry as Record<string, unknown>
+  return (
+    typeof e.number === 'number' &&
+    typeof e.title === 'string' &&
+    typeof e.html_url === 'string' &&
+    typeof e.head_branch === 'string' &&
+    typeof e.created_at === 'string' &&
+    (e.report_path === null || typeof e.report_path === 'string')
+  )
+}
+
+// Also written by stats-snapshot.yml. The anonymous api.github.com quota is 60 requests an hour per
+// IP, and resolving each PR's report path costs one request per PR — this index answers that for
+// every PR that was already open at the last snapshot, and stands in for the whole list once the
+// quota is gone. Fetched from raw.githubusercontent.com, which that quota doesn't cover.
+// Resolves to null when the file is missing or malformed: the dashboard then just works without it.
+export async function getOpenReportsIndex(upstream: GitHubTarget): Promise<OpenReportsIndex | null> {
+  try {
+    const raw = await getRawJson<{ generated_at?: unknown; pull_requests?: unknown }>(
+      upstream.owner,
+      upstream.repo,
+      STATS_BRANCH,
+      'open-reports.json',
+    )
+    if (typeof raw?.generated_at !== 'string' || !Array.isArray(raw.pull_requests)) return null
+    return {
+      generatedAt: raw.generated_at,
+      pullRequests: raw.pull_requests
+        // An entry whose fork was deleted has no head owner/repo — nothing to load a report from.
+        .filter(isRawIndexEntry)
+        .filter((entry) => typeof entry.head_owner === 'string' && typeof entry.head_repo === 'string')
+        .map((entry) => ({
+          number: entry.number,
+          title: entry.title,
+          htmlUrl: entry.html_url,
+          headOwner: entry.head_owner as string,
+          headRepo: entry.head_repo as string,
+          headBranch: entry.head_branch,
+          author: typeof entry.author === 'string' ? entry.author : null,
+          createdAt: entry.created_at,
+          reportPath: entry.report_path,
+        })),
+    }
+  } catch {
+    return null
+  }
+}
+
+// GitHub answers 403 (primary limit) or 429 (secondary) once the quota is used up; a 403 for any
+// other reason doesn't mention the rate limit and keeps a non-zero `x-ratelimit-remaining`.
+export function isRateLimitError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false
+  const { status, message, response } = err as {
+    status?: unknown
+    message?: unknown
+    response?: { headers?: Record<string, unknown> }
+  }
+  if (status === 429) return true
+  if (status !== 403) return false
+  return (
+    response?.headers?.['x-ratelimit-remaining'] === '0' ||
+    (typeof message === 'string' && message.toLowerCase().includes('rate limit'))
+  )
 }

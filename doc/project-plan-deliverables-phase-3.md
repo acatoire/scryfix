@@ -41,6 +41,6 @@ them.
 - Items 1, 2, 4: `src/wizard/wizards/` (registry in `index.ts`); new step kinds `text` and `setCode`, and `select`
   now accepts static `options`. `unlisted_printing` fills the report's `unlisted` block (see `ai/decisions.md`).
 - Item 3: `src/lib/duplicates.ts` + `src/components/DuplicateCheck.tsx`, shown between card lookup and wizard.
-- Item 6: `src/components/MythicToolCheck.tsx`, rendered in `DuplicateCheck` below the known-reports list. The
-  mythic.tool search URL (`https://mythic.tool/?q={name}`) is unverified (see `ai/decisions.md`).
+- Item 6: `src/components/MythicToolCheck.tsx`, rendered in `DuplicateCheck` below the known-reports list. It
+  links to `https://mythic.tools/cards/search?q={name}` (the site is mythic.tools — see `ai/decisions.md`).
 - Item 7: open PRs only (`confirmOpenReport()` — 👍 + optional comment); merged reports have no tracking issue yet.

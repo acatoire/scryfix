@@ -50,4 +50,42 @@ describe('validateReport', () => {
     const result = await validateReport(report)
     expect(result.valid).toBe(false)
   })
+
+  it('rejects links that are not absolute http(s) URLs, wherever they sit', async () => {
+    const base = validReport()
+    const cases: Report[] = [
+      { ...base, card: { ...base.card, scryfall_url: 'scryfall.com/card/afc/183' } },
+      { ...base, external_refs: [{ source: 'forum', url: 'see the forum' }] },
+      { ...base, evidence: [{ type: 'url', value: 'javascript:alert(1)' }] },
+      { ...base, fix_files: [{ type: 'url', value: 'https://example.com/a b.png' }] },
+    ]
+    for (const report of cases) {
+      expect((await validateReport(report)).valid).toBe(false)
+    }
+  })
+
+  it('accepts http(s) links', async () => {
+    const report: Report = {
+      ...validReport(),
+      external_refs: [{ source: 'gatherer.wizards.com', url: 'https://gatherer.wizards.com/card/123' }],
+      evidence: [{ type: 'url', value: 'http://example.com/shot.png' }],
+    }
+    expect((await validateReport(report)).valid).toBe(true)
+  })
+
+  it('requires created_at to be an ISO date-time', async () => {
+    expect((await validateReport({ ...validReport(), created_at: 'yesterday' })).valid).toBe(false)
+    expect((await validateReport({ ...validReport(), created_at: '2026-08-07' })).valid).toBe(false)
+    expect((await validateReport({ ...validReport(), created_at: '2026-08-07T10:00:00+02:00' })).valid).toBe(true)
+  })
+
+  it('requires an unlisted report to name its set and folder key, and a listed one to leave them null', async () => {
+    const base = validReport()
+    const unlisted = { is_unlisted: true, set_code: 'woe', collector_number_hash: '0a1b2c3d' }
+    expect((await validateReport({ ...base, unlisted })).valid).toBe(true)
+    expect((await validateReport({ ...base, unlisted: { ...unlisted, set_code: null } })).valid).toBe(false)
+    expect((await validateReport({ ...base, unlisted: { ...unlisted, set_code: '' } })).valid).toBe(false)
+    expect((await validateReport({ ...base, unlisted: { ...unlisted, collector_number_hash: 'unknown' } })).valid).toBe(false)
+    expect((await validateReport({ ...base, unlisted: { ...unlisted, is_unlisted: false } })).valid).toBe(false)
+  })
 })

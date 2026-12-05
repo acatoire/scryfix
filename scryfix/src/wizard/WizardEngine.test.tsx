@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { getSet } from '../lib/scryfall'
+import { pngFile } from '../test-utils/imageFixtures'
 import { makeCard } from '../test-utils/scryfallFixtures'
 import WizardEngine from './WizardEngine'
 import { missingImageLanguageWizard } from './wizards/missingImageLanguage'
@@ -72,18 +73,39 @@ describe('WizardEngine', () => {
     expect(nextButton()).toBeEnabled()
   })
 
-  it('uploading a file un-checks the skip-as-incomplete box', async () => {
+  it('uploading a file withdraws the skip-as-incomplete box, so the two can never both be set', async () => {
     render(<WizardEngine config={missingImageLanguageWizard} card={card} onExit={() => {}} />)
     await userEvent.selectOptions(screen.getByRole('combobox'), 'French')
     await userEvent.click(nextButton())
     await userEvent.click(screen.getByRole('checkbox'))
     expect(screen.getByRole('checkbox')).toBeChecked()
 
-    const file = new File(['data'], 'fix.png', { type: 'image/png' })
-    await userEvent.upload(screen.getByLabelText('Upload image', { selector: 'input' }), file)
+    await userEvent.upload(screen.getByLabelText('Upload image', { selector: 'input' }), pngFile('fix.png'))
 
-    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    // The upload is checked asynchronously (its content is sniffed) before it lands in the list.
+    await waitFor(() => expect(screen.queryByRole('checkbox')).not.toBeInTheDocument())
     expect(nextButton()).toBeEnabled()
+
+    // Removing the file brings the box back, unticked — the earlier tick doesn't silently return.
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(nextButton()).toBeDisabled()
+  })
+
+  it('releases the preview of every uploaded file when the wizard goes away', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    const { unmount } = render(<WizardEngine config={missingImageLanguageWizard} card={card} onExit={() => {}} />)
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'French')
+    await userEvent.click(nextButton())
+    await userEvent.upload(screen.getByLabelText('Upload image', { selector: 'input' }), pngFile('fix.png'))
+    await waitFor(() => expect(screen.getByText('fix.png')).toBeInTheDocument())
+    expect(revoke).not.toHaveBeenCalled()
+
+    unmount()
+
+    expect(revoke).toHaveBeenCalledTimes(1)
+    expect(revoke).toHaveBeenCalledWith(expect.stringMatching(/^blob:/))
+    revoke.mockRestore()
   })
 
   it('walks to the end and shows the review screen, flagging the skipped step', async () => {

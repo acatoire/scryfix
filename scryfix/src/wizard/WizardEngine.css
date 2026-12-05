@@ -285,6 +285,19 @@
   color: #d33;
 }
 
+.wizard-attachment-hint {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.wizard-attachment-rejected {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
 .wizard-download,
 .wizard-submit {
   color: var(--accent);
@@ -315,7 +328,13 @@
 .wizard-summary-thumbs {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.wizard-summary-link {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .wizard-summary-thumb {
@@ -349,10 +368,26 @@
   cursor: zoom-out;
   z-index: 100;
 
+  .image-lightbox-close {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+  }
+
   img {
     max-width: 100%;
     max-height: 100%;
     border-radius: 8px;
     box-shadow: var(--shadow);
   }
+}
+
+.wizard-link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }

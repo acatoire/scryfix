@@ -1,5 +1,5 @@
 // GitHub write client: fork/branch/commit/PR automation onto the reports repo (doc/project-plan.md
-// §4.5). Pure api.github.com REST calls (Contents API, git/refs, pulls) — no CORS relay needed here,
+// §4.5). Pure api.github.com REST calls (git data API, git/refs, pulls) — no CORS relay needed here,
 // unlike the OAuth token exchange in §4.1, so this works unchanged against the PAT auth stand-in
 // (githubAuth.ts) today and against Device Flow later.
 
@@ -42,14 +42,20 @@ async function fileToBase64(file: File): Promise<string> {
 }
 
 // A freshly-created fork's refs aren't immediately queryable — GitHub clones it in the background
-// after `createFork` returns (202 Accepted, before the clone is done). An already-forked repo skips
-// this entirely (200 OK, ready right away), so most calls never actually retry.
+// after `createFork` returns (202 Accepted, before the clone is done), and answers 404 (or 409,
+// "Git Repository is empty") until it's there. An already-forked repo skips this entirely (200 OK,
+// ready right away), so most calls never actually retry. Anything else — a 401/403 from a bad or
+// under-scoped token, a network failure — is not going to fix itself in five seconds: fail at once.
+function isForkNotReadyError(err: unknown): boolean {
+  return isOctokitLikeError(err) && (err.status === 404 || err.status === 409)
+}
+
 async function withRetry<T>(fn: () => Promise<T>, attempts = 5, delayMs = 1000): Promise<T> {
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       return await fn()
     } catch (err) {
-      if (attempt === attempts) throw err
+      if (attempt === attempts || !isForkNotReadyError(err)) throw err
       await new Promise((resolve) => setTimeout(resolve, delayMs))
     }
   }
@@ -73,36 +79,80 @@ async function getDefaultBranchSha(
   return { branch, sha: ref.object.sha }
 }
 
-async function createBranch(
+// Builds one commit holding every file of the report, without touching any branch yet. Going
+// through the git data API (blobs → tree → commit) rather than the Contents API, which makes one
+// commit per file: a report with several images used to land as a string of identical-looking
+// commits, and a failure midway left a half-filled branch behind.
+async function createReportCommit(
   octokit: Octokit,
   fork: GitHubTarget,
-  branch: string,
-  fromSha: string,
-): Promise<void> {
-  await octokit.git.createRef({
+  parentSha: string,
+  files: { path: string; base64Content: string }[],
+  message: string,
+): Promise<string> {
+  const { data: parent } = await octokit.git.getCommit({
     owner: fork.owner,
     repo: fork.repo,
-    ref: `refs/heads/${branch}`,
-    sha: fromSha,
+    commit_sha: parentSha,
   })
+
+  // One at a time, not Promise.all — GitHub's secondary rate limit penalises bursts of concurrent
+  // content-creating requests from the same token.
+  const tree: { path: string; mode: '100644'; type: 'blob'; sha: string }[] = []
+  for (const { path, base64Content } of files) {
+    const { data: blob } = await octokit.git.createBlob({
+      owner: fork.owner,
+      repo: fork.repo,
+      content: base64Content,
+      encoding: 'base64',
+    })
+    tree.push({ path, mode: '100644', type: 'blob', sha: blob.sha })
+  }
+
+  const { data: newTree } = await octokit.git.createTree({
+    owner: fork.owner,
+    repo: fork.repo,
+    base_tree: parent.tree.sha,
+    tree,
+  })
+  const { data: commit } = await octokit.git.createCommit({
+    owner: fork.owner,
+    repo: fork.repo,
+    message,
+    tree: newTree.sha,
+    parents: [parentSha],
+  })
+  return commit.sha
 }
 
-async function commitFile(
+// Publishes the finished commit as the report's branch — the only step that makes anything
+// visible, so the branch either doesn't exist or holds the complete report.
+async function pointBranchAt(
   octokit: Octokit,
   fork: GitHubTarget,
   branch: string,
-  path: string,
-  base64Content: string,
-  message: string,
+  commitSha: string,
 ): Promise<void> {
-  await octokit.repos.createOrUpdateFileContents({
-    owner: fork.owner,
-    repo: fork.repo,
-    path,
-    branch,
-    message,
-    content: base64Content,
-  })
+  try {
+    await octokit.git.createRef({
+      owner: fork.owner,
+      repo: fork.repo,
+      ref: `refs/heads/${branch}`,
+      sha: commitSha,
+    })
+  } catch (err) {
+    // 422 = the branch already exists: a previous submit attempt of this same report got this far
+    // and failed later, e.g. while opening the PR (the branch is named after the report's own
+    // random id, so nothing else can own it). Move it onto the new commit so the retry can succeed.
+    if (!isOctokitLikeError(err) || err.status !== 422) throw err
+    await octokit.git.updateRef({
+      owner: fork.owner,
+      repo: fork.repo,
+      ref: `heads/${branch}`,
+      sha: commitSha,
+      force: true,
+    })
+  }
 }
 
 async function openPullRequest(
@@ -220,6 +270,32 @@ export function describeGitHubError(err: unknown): GitHubErrorInfo {
   return { message: 'Could not submit to GitHub.', detail: String(err) }
 }
 
+// When this account last opened a *report* PR on the upstream repo — feeds the "minimum delay
+// between submissions" gate (doc/project-plan.md §4.2). Null when none is found.
+// The plain PR list, not the Search API: search is eventually consistent and routinely doesn't
+// know yet about a PR opened a minute ago, which is exactly the case the gate exists for. Signed in,
+// because the user is by the time they submit — the anonymous quota is shared per IP. Only the 100
+// most recent PRs are looked at; that covers any five-minute window by a wide margin.
+export async function getLastReportDate(
+  auth: GitHubAuth,
+  upstream: GitHubTarget,
+  username: string,
+): Promise<string | null> {
+  const { data } = await octokitFor(auth).pulls.list({
+    owner: upstream.owner,
+    repo: upstream.repo,
+    state: 'all',
+    sort: 'created',
+    direction: 'desc',
+    per_page: 100,
+  })
+  const login = username.toLowerCase()
+  // Report PRs are titled `[error_type] …` (see submitReport) — an ordinary code PR by a maintainer
+  // must not make them wait to report a card.
+  const last = data.find((pr) => pr.user?.login.toLowerCase() === login && pr.title.startsWith('['))
+  return last?.created_at ?? null
+}
+
 export interface SubmitReportInput {
   auth: GitHubAuth
   upstream: GitHubTarget
@@ -243,21 +319,25 @@ export async function submitReport({
   const fork = await ensureFork(octokit, upstream)
   const { branch: baseBranch, sha } = await getDefaultBranchSha(octokit, fork)
   const branch = report.report_id
-  await createBranch(octokit, fork, branch, sha)
 
   const basePath = reportBasePath(report)
-  const message = `Add report ${report.report_id} for ${report.card.name}`
-  await commitFile(
+  const commitFiles = [
+    {
+      path: `${basePath}/${report.report_id}.json`,
+      base64Content: stringToBase64(JSON.stringify(report, null, 2)),
+    },
+  ]
+  for (const { path, file } of files) {
+    commitFiles.push({ path: `${basePath}/${path}`, base64Content: await fileToBase64(file) })
+  }
+  const commitSha = await createReportCommit(
     octokit,
     fork,
-    branch,
-    `${basePath}/${report.report_id}.json`,
-    stringToBase64(JSON.stringify(report, null, 2)),
-    message,
+    sha,
+    commitFiles,
+    `Add report ${report.report_id} for ${report.card.name}`,
   )
-  for (const { path, file } of files) {
-    await commitFile(octokit, fork, branch, `${basePath}/${path}`, await fileToBase64(file), message)
-  }
+  await pointBranchAt(octokit, fork, branch, commitSha)
 
   const pr = await openPullRequest(
     octokit,

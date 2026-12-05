@@ -2,6 +2,19 @@
 
 Chronological, most-recent first. Each entry: what was decided/found, why, and where it's implemented.
 
+## A report is one commit, built before its branch exists
+
+`submitReport()` used the Contents API (`createOrUpdateFileContents`), which makes one commit per
+file: a report with three images was four commits with the same message, and a failure midway left a
+half-filled branch on the contributor's fork. It now goes through the git data API — one blob per
+file, one tree on top of the base commit's tree, one commit — and only then points the branch at that
+commit (`createRef`, or a forced `updateRef` when a previous attempt already created the branch). So
+the branch either doesn't exist or holds the complete report, and a retry never has to clean anything
+up. This replaces the "reset the branch to the base sha" step described in the retry entry below; the
+422 handling is still there, it just moves the branch onto the new commit instead. Blobs are created
+one at a time on purpose: GitHub's secondary rate limit penalises concurrent content-creating calls.
+A fine-grained PAT needs nothing new — "Contents: write" covers blobs, trees, commits and refs.
+
 ## Uploads are judged by their content, not their name — and named after it
 
 `AttachmentsStep` runs every picked file through `inspectAttachmentFile()`

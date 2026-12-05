@@ -16,6 +16,40 @@ rendering / scriptable). The same limits exist in the CI validator — change bo
 Test gotcha: `new File(['data'], 'x.png')` is no longer a valid upload; use `pngFile()`/`jpegFile()`
 from `src/test-utils/imageFixtures.ts`, and `waitFor` the result — the check is async.
 
+## Report-PR CI: validator runs from the base branch, PR tree is data only
+
+`.github/workflows/validate-reports.yml` checks out the PR into `pr/` and the base sha into `base/`,
+then runs `base/scryfix/scripts/validateReportPr.ts --root pr` — the PR's files are only ever read.
+Chosen over `pull_request_target` (which would also pin the workflow file itself to the base branch)
+because that event hands a write-capable token to a job handling untrusted content; the remaining
+gap — a PR editing the workflow file to neuter its own check — is left to review, see
+`doc/report-pr-validation.md`. No `paths:` filter on purpose: a path-filtered workflow never reports
+on code PRs, which blocks them forever once the check is made required; it exits early instead.
+The script is plain `.ts` run by Node's type-stripping (no build step), hence `.ts` import
+extensions and `import { Ajv2020 } from 'ajv/dist/2020.js'` — the default import type-checks as
+non-constructable under `module: nodenext`. Rules are pure (`scripts/reportPr/checkReportPr.ts`) and
+tested with an in-memory tree; `scripts/` sits outside `src/`, so it doesn't count toward coverage.
+
+## Anything read off a PR branch is untrusted — validate before rendering
+
+`StatsDashboard` and `ReportView` fetch `report.json` straight from a contributor's branch (or, for
+`ReportView`, from whatever owner/repo/branch/path the link names), so it can be arbitrary JSON. Both
+now run it through `validateReport()` first: rendering `report.card.name` on a file with no `card`
+threw during render, and with no error boundary that blanked the whole page — one malformed PR broke
+`/stats` for every visitor. An invalid report shows as "❓ unreadable" in the dashboard, not as ready.
+Related: the app's code and its reports share one repo, so the open-PR list also contains ordinary
+code PRs — `loadRow()` drops any PR with no `reports/**.json` in its changed files instead of listing
+it as a ready report. And a fork isn't always named like upstream (`scryfix-1` when the name is
+taken) — use `OpenPullRequest.headRepo`, never `UPSTREAM_REPO.repo`, for anything on the head side.
+
+## Report branch is named after the report id — retries must reset it, not recreate it
+
+`submitReport()` names the branch `{report_id}`, and `WizardSummary` keeps one id for the life of the
+review screen, so a retry after a mid-way failure (branch created, a file upload or the PR call
+failed) hit 422 "Reference already exists" forever. `createBranch()` now catches that 422 and
+force-resets the branch to the base sha (`git.updateRef`, `force: true`) so every file is committed
+again from scratch. Safe because the id is a fresh random UUID: nothing else can own that branch.
+
 ## `defaults.run.working-directory` doesn't apply to `uses:` action steps
 
 `test.yml`/`deploy.yml` set `defaults.run.working-directory: scryfix` so every `run:` step's shell

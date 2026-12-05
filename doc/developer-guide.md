@@ -27,6 +27,7 @@ Run from `scryfix`:
 | `pnpm run lint`          | ESLint over the whole project                    |
 | `pnpm test`              | Run the unit tests (Vitest)                      |
 | `pnpm run test:coverage` | Run tests with coverage (feeds the README badge) |
+| `pnpm run validate:reports --root .. --changed <file>` | Run the report-PR check locally — see [`report-pr-validation.md`](report-pr-validation.md) |
 
 ## 4. Repo layout
 
@@ -42,6 +43,7 @@ scryfix/                       # repo root
     │   ├── components/          # card lookup UI (one .tsx + matching .css per component)
     │   ├── wizard/               # JSON-config-driven wizard engine + steps
     │   └── report/               # report schema v1.0 + JSON/zip generation
+    ├── scripts/                 # Node scripts run by CI (report-PR validator), not part of the app bundle
     └── public/                  # static assets served as-is
 ```
 
@@ -72,6 +74,9 @@ scryfix/                       # repo root
   `instanceof` checks). Shared card fixtures live in `src/test-utils/scryfallFixtures.ts`. Coverage target: 80%+ lines
   (`vite.config.ts` → `test.coverage.all: true` so untested files count against the % instead of being invisible to it —
   don't remove that when adding new source files).
+
+`.github/workflows/validate-reports.yml` checks every pull request that touches `/reports` (schema, folder, attachment
+type/size) — rules and safety notes in [`report-pr-validation.md`](report-pr-validation.md).
 
 ## 7. Deployment
 

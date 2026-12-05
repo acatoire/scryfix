@@ -43,7 +43,8 @@ them.
 - Item 3: `src/lib/duplicates.ts` + `src/components/DuplicateCheck.tsx`, shown between card lookup and wizard.
 - Item 5: **code done, deployment still open** — `src/lib/deviceFlow.ts`, `relay/` (Cloudflare Worker), and
   `GitHubConnect` switches to Device Flow once `VITE_CORS_RELAY_URL` is set (the client id lives on the relay). The relay
-  still has to be deployed and an OAuth App registered (`relay/README.md`); tick this box when that is done.
+  still has to be deployed and an OAuth App registered, then its address set as the repository variable
+  `CORS_RELAY_URL` (`relay/README.md`); tick this box when that is done.
 - Item 6: `src/components/MythicToolCheck.tsx`, rendered in `DuplicateCheck` below the known-reports list. It
   links to `https://mythic.tools/cards/search?q={name}` (the site is mythic.tools — see `ai/decisions.md`).
 - Item 7: open PRs only (`confirmOpenReport()` — 👍 + optional comment); merged reports have no tracking issue yet.

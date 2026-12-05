@@ -41,6 +41,10 @@ jobs:
       - run: pnpm run lint
       - run: pnpm run test:coverage
       - run: pnpm run build
+        env:
+          # Address of the deployed sign-in relay (relay/README.md). Unset, the build keeps the
+          # paste-a-token form; set, it switches to Device Flow and adds the origin to the CSP.
+          VITE_CORS_RELAY_URL: ${{ vars.CORS_RELAY_URL }}
       - name: Generate status badges
         run: |
           mkdir -p dist/badges

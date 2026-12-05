@@ -1,10 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cardImageUris, parseScryfallUrl, type ScryfallCard } from './scryfall'
 
-function jsonResponse(body: unknown, init?: { ok?: boolean }) {
+function jsonResponse(body: unknown, init?: { ok?: boolean; status?: number }) {
   return {
     ok: init?.ok ?? true,
+    status: init?.status ?? (init?.ok === false ? 400 : 200),
+    headers: new Headers(),
     json: async () => body,
+  }
+}
+
+function htmlResponse(status: number, headers: Record<string, string> = {}) {
+  return {
+    ok: false,
+    status,
+    headers: new Headers(headers),
+    json: async () => {
+      throw new SyntaxError("Unexpected token '<'")
+    },
   }
 }
 
@@ -101,6 +114,10 @@ describe('parseScryfallUrl', () => {
     expect(
       parseScryfallUrl('https://scryfall.com/card/woe/287/decadent-dragon-expensive-taste?utm_source=api'),
     ).toEqual({ set: 'woe', number: '287', lang: undefined })
+  })
+
+  it('returns null instead of throwing on a malformed percent-escape', () => {
+    expect(parseScryfallUrl('https://scryfall.com/card/afc/18%ZZ/cold-eyed-selkie')).toBeNull()
   })
 
   it('returns null for a non-Scryfall url', () => {
@@ -213,6 +230,61 @@ describe('API calls', () => {
     })
   })
 
+  it('reports a non-JSON error page by its HTTP status instead of a parse failure', async () => {
+    const { ScryfallApiError, searchCards } = await freshScryfall()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(htmlResponse(503)))
+
+    const error = await searchCards('x').catch((err: unknown) => err)
+    expect(error).toBeInstanceOf(ScryfallApiError)
+    expect(error).toMatchObject({ status: 503, code: 'http_error' })
+    expect((error as Error).message).toContain('HTTP 503')
+  })
+
+  it('waits and retries once on a 429, then succeeds', async () => {
+    const { getCardBySetNumberLang } = await freshScryfall()
+    vi.useFakeTimers()
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(htmlResponse(429, { 'Retry-After': '2' }))
+      .mockResolvedValueOnce(jsonResponse(cardFixture))
+    vi.stubGlobal('fetch', fetchMock)
+
+    try {
+      const pending = getCardBySetNumberLang('afc', '183')
+      await vi.advanceTimersByTimeAsync(1900)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(300)
+      expect(await pending).toEqual(cardFixture)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('gives up with a clear message when the 429 persists or asks for a long wait', async () => {
+    const { getCardBySetNumberLang } = await freshScryfall()
+    const fetchMock = vi.fn().mockResolvedValue(htmlResponse(429, { 'Retry-After': '60' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(getCardBySetNumberLang('afc', '183')).rejects.toMatchObject({
+      status: 429,
+      message: expect.stringContaining('too many requests'),
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('quotes the collector number so special characters still match', async () => {
+    const { getCardLanguages } = await freshScryfall()
+    const star = { ...cardFixture, collector_number: '2★' }
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ object: 'list', has_more: false, data: [star] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await getCardLanguages(star)
+
+    const url = new URL(fetchMock.mock.calls[0][0] as string)
+    expect(url.searchParams.get('q')).toBe('set:afc cn:"2★" lang:any')
+  })
+
   it('fetches all prints via the card prints_search_uri and sorts newest first', async () => {
     const { getCardPrints } = await freshScryfall()
     const older = { ...cardFixture, id: 'old', set: 'lea', released_at: '1993-08-05' }
@@ -294,7 +366,7 @@ describe('API calls', () => {
     const languages = await getCardLanguages(en)
 
     expect(fetchMock).toHaveBeenCalledWith(
-      `https://api.scryfall.com/cards/search?q=${encodeURIComponent('set:afc cn:2 lang:any')}&unique=prints`,
+      `https://api.scryfall.com/cards/search?q=${encodeURIComponent('set:afc cn:"2" lang:any')}&unique=prints`,
       expect.anything(),
     )
     // exact cn "2" match wins over the loosely-matched "2★" foil variant, and each lang appears once

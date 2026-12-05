@@ -17,7 +17,7 @@ type Lookup = { kind: 'loading' } | { kind: 'error' } | { kind: 'done'; reports:
 
 // Runs right after card lookup, before a wizard is chosen (doc/project-plan.md §4.3): shows what is
 // already known about the card, lets the user "+1" an open report instead of filing a duplicate
-// (§4.4), and offers a mythic.tool search.
+// (§4.4), and offers a Mythic Tools search.
 function DuplicateCheck({ card, onStart, onCancel }: DuplicateCheckProps) {
   const [lookup, setLookup] = useState<Lookup>({ kind: 'loading' })
   const [wizardId, setWizardId] = useState(WIZARDS[0].id)
@@ -26,6 +26,7 @@ function DuplicateCheck({ card, onStart, onCancel }: DuplicateCheckProps) {
   const [comment, setComment] = useState('')
   const [confirmed, setConfirmed] = useState<Set<number>>(new Set())
   const [confirmError, setConfirmError] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -37,15 +38,33 @@ function DuplicateCheck({ card, onStart, onCancel }: DuplicateCheckProps) {
     }
   }, [card])
 
-  async function sendConfirmation(prNumber: number) {
+  // The comment box and its error belong to one report: opening another one, or closing it, starts clean.
+  function openConfirmation(prNumber: number | null) {
+    setConfirming(prNumber)
+    setComment('')
     setConfirmError(null)
+  }
+
+  async function sendConfirmation(prNumber: number) {
+    if (sending) return
+    setConfirmError(null)
+    setSending(true)
     try {
       await confirmOpenReport(getGitHubAuth(), UPSTREAM_REPO, prNumber, comment)
       setConfirmed((prev) => new Set(prev).add(prNumber))
-      setConfirming(null)
-      setComment('')
+      openConfirmation(null)
     } catch (err) {
-      setConfirmError(describeGitHubError(err).message)
+      if ((err as { status?: number } | null)?.status === 401) {
+        // The stored token was revoked or has expired: forget it, so the connect form comes back
+        // instead of every retry failing the same way.
+        getGitHubAuth().setToken(null)
+        setSignedIn(false)
+        setConfirmError('GitHub no longer accepts this token — connect again to send your confirmation.')
+      } else {
+        setConfirmError(describeGitHubError(err).message)
+      }
+    } finally {
+      setSending(false)
     }
   }
 
@@ -77,7 +96,7 @@ function DuplicateCheck({ card, onStart, onCancel }: DuplicateCheckProps) {
                 (confirmed.has(related.prNumber) ? (
                   <span> — thanks for confirming!</span>
                 ) : (
-                  <button type="button" onClick={() => setConfirming(related.prNumber)}>
+                  <button type="button" disabled={sending} onClick={() => openConfirmation(related.prNumber)}>
                     👍 Still present
                   </button>
                 ))}
@@ -89,14 +108,17 @@ function DuplicateCheck({ card, onStart, onCancel }: DuplicateCheckProps) {
                         Add a short comment (optional)
                         <textarea rows={2} value={comment} onChange={(event) => setComment(event.target.value)} />
                       </label>
-                      <button type="button" onClick={() => void sendConfirmation(related.prNumber!)}>
-                        Send confirmation
+                      <button type="button" disabled={sending} onClick={() => void sendConfirmation(related.prNumber!)}>
+                        {sending ? 'Sending…' : 'Send confirmation'}
                       </button>
                     </>
                   ) : (
                     <GitHubConnect onConnected={() => setSignedIn(true)} />
                   )}
                   {confirmError && <p className="wizard-error">{confirmError}</p>}
+                  <button type="button" className="wizard-link-button" disabled={sending} onClick={() => openConfirmation(null)}>
+                    Cancel
+                  </button>
                 </div>
               )}
             </li>

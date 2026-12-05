@@ -1,7 +1,14 @@
 // Wizard Engine types — see doc/project-plan.md §5. New wizards are added as a config object
 // using these step kinds, without touching the engine or step components.
 
-export type AttachmentValue = { kind: 'file'; file: File; previewUrl: string } | { kind: 'url'; url: string }
+import type { ImageFormat } from '../report/attachmentRules'
+
+// `format` is what the file's content really is (sniffed when it was added, see
+// report/attachmentRules.ts) — it decides the extension the file is committed under, not the name
+// the user's file happened to have.
+export type AttachmentValue =
+  | { kind: 'file'; file: File; previewUrl: string; format?: ImageFormat }
+  | { kind: 'url'; url: string }
 
 export interface Attachment {
   id: string

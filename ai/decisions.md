@@ -2,6 +2,138 @@
 
 Chronological, most-recent first. Each entry: what was decided/found, why, and where it's implemented.
 
+## Duplicate check reads the snapshot index; unlisted folder key is normalized
+
+`findOpenReports()` first searched PR text (`{set} {number}`) and then listed the files of up to 10
+hits: 11 anonymous requests per lookup, and it could not find `_unlisted` reports at all — their
+title names the sibling card, not the missing set. It now filters the open-reports index (`stats`
+branch, free) by report folder, plus one `listFiles` per PR opened since the snapshot — the same
+split as the dashboard. Open and merged lookups are independent (`combine()`), so a rate-limited one
+doesn't hide the other. `unlistedKey()` normalizes the hand-typed collector number (`#0287/350` →
+`287`) so one printing maps to one folder. Left as the owner designed it: `wrong_image_language`
+still *requires* a fix file (the registry test and plan §6 say so), although a pure mislabel has
+none — such reports can only be sent as "incomplete". Known limit: with an empty collector number,
+all unknown-number printings of one name/set/language share a folder.
+
+## Anti-spam delay: PR list + local record, not the Search API
+
+The "5 minutes between two reports" gate first asked the Search API for the account's latest PR.
+Search is eventually consistent: the PR opened a minute ago — the only one that matters here — is
+often not indexed yet, so the gate let the second report through. It now takes the later of two
+dates: what this browser recorded on a successful submit (`localStorage`, per account) and the newest
+report PR in `pulls.list` (signed in, `state: all`, 100 most recent), which is read-after-write
+consistent. Only PRs titled `[…` count, so a maintainer's code PR doesn't block their next report.
+The wait is clamped to the interval because the browser clock and GitHub's are compared. Still a
+soft gate: clearing storage *and* a failed lookup lets a report through, by design.
+
+## Snapshot data lives on the `stats` branch
+
+`stats-snapshot.yml` used to commit `stats/history.json` to `main` every day, so four commits out of
+five on `main` were `chore: append stats snapshot …`. The two data files (`history.json`,
+`open-reports.json`, at the branch root) now live on an orphan `stats` branch: the workflow still runs
+from `main` and measures the `main` checkout, but checks `stats` out into `stats-branch/` and pushes
+there. The app reads them from `raw.githubusercontent.com/…/stats/…` (`STATS_BRANCH` in
+`githubRead.ts`). Older entries below that say `stats/history.json` on `main` describe the layout
+before this. Don't merge `stats` into anything, and don't delete it — the dashboard's history is only
+there.
+
+## The PAT stand-in needs a *classic* token (`public_repo`)
+
+Per GitHub's docs (checked 2026-12-05), only classic personal access tokens have write access to
+public repositories the user doesn't own and isn't a member of; a fine-grained token is scoped to
+repositories of its resource owner. An outside contributor therefore can't open a report PR with a
+fine-grained token — it only ever worked for the repo owner. `GitHubConnect`'s hint says so. The
+stored token is also verified on mount (the username lives in React state and was lost on reload,
+which made keeping the token in sessionStorage pointless), and `WizardSummary` has a Disconnect
+button that clears it. All of this goes away with Device Flow (PR #10 rewrites `GitHubConnect`).
+
+## Scryfall `cn:` must be quoted; error pages aren't JSON
+
+Checked against the live API (2026-12-05): `set:10e cn:2★` matches **nothing**, `set:10e cn:"2★"`
+matches the card, and `cn:"2"` is an exact match where the unquoted `cn:2` also returned `2★`.
+`getCardLanguages()` therefore always quotes the collector number. Separately, a 429 or 5xx from
+Scryfall's edge is HTML, not the documented JSON error object, so `scryfallFetchUrl()` can't call
+`response.json()` blindly: it now reports those by HTTP status, and retries a 429 exactly once after
+`Retry-After` (when readable — it isn't CORS-safelisted — and at most 5 s; a longer one means a
+lock-out that retrying would only extend).
+
+## Dashboard: report paths come from a daily index, the live API is only for what's new
+
+`/stats` is anonymous, and anonymous `api.github.com` is 60 requests an hour per IP. Listing PRs is one
+request, but finding each PR's `report.json` was one `pulls.listFiles` per open PR — 10 open PRs meant
+5 page loads an hour. `stats-snapshot.yml` now also writes `open-reports.json` (every open PR,
+its head, and its report path or `null` for a code PR), fetched from `raw.githubusercontent.com`,
+which that quota doesn't cover. `StatsDashboard.loadRows()` still asks the API for the live PR list
+(one request, so a report opened a minute ago shows up) and takes the path from the index when the
+entry matches on number **and** head; only PRs opened since the last snapshot cost a `listFiles`.
+When the live list fails and an index exists, the index is the list, with a notice giving its date.
+Rejected: refreshing the index on `pull_request` events — a fork PR's token can't push to `main`, and
+`pull_request_target` isn't worth it for freshness the live list already gives. The index is built
+with `gh pr list --json … | jq`; titles and file names are contributor-controlled, so they must stay
+inside jq and never be interpolated into the shell.
+
+## A report is one commit, built before its branch exists
+
+`submitReport()` used the Contents API (`createOrUpdateFileContents`), which makes one commit per
+file: a report with three images was four commits with the same message, and a failure midway left a
+half-filled branch on the contributor's fork. It now goes through the git data API — one blob per
+file, one tree on top of the base commit's tree, one commit — and only then points the branch at that
+commit (`createRef`, or a forced `updateRef` when a previous attempt already created the branch). So
+the branch either doesn't exist or holds the complete report, and a retry never has to clean anything
+up. This replaces the "reset the branch to the base sha" step described in the retry entry below; the
+422 handling is still there, it just moves the branch onto the new commit instead. Blobs are created
+one at a time on purpose: GitHub's secondary rate limit penalises concurrent content-creating calls.
+No new token permission is involved: whatever could write through the Contents API can write
+blobs, trees, commits and refs.
+
+## Uploads are judged by their content, not their name — and named after it
+
+`AttachmentsStep` runs every picked file through `inspectAttachmentFile()`
+(`src/report/attachmentRules.ts`) before accepting it: 10 MB cap, and the first bytes must be a PNG,
+JPEG, GIF, WebP or AVIF signature. `File.type` is useless for this — the browser derives it from the
+extension — and `accept="image/*"` is only a picker hint. The sniffed format is stored on the
+attachment (`AttachmentValue.format`) and `buildReport()` names the committed file from it
+(`FORMAT_EXTENSIONS`: always lower-case, `.jpg` for every JPEG), so a camera's `IMG_1234.JPG` or a
+JPEG saved as `.png` can't produce a path the report-PR CI check rejects or that the case-sensitive
+image globs in `stats-snapshot.yml` miss. HEIC and SVG are refused on purpose (no universal browser
+rendering / scriptable). The same limits exist in the CI validator — change both together.
+Test gotcha: `new File(['data'], 'x.png')` is no longer a valid upload; use `pngFile()`/`jpegFile()`
+from `src/test-utils/imageFixtures.ts`, and `waitFor` the result — the check is async.
+
+## Report-PR CI: validator runs from the base branch, PR tree is data only
+
+`.github/workflows/validate-reports.yml` checks out the PR into `pr/` and the base sha into `base/`,
+then runs `base/scryfix/scripts/validateReportPr.ts --root pr` — the PR's files are only ever read.
+Chosen over `pull_request_target` (which would also pin the workflow file itself to the base branch)
+because that event hands a write-capable token to a job handling untrusted content; the remaining
+gap — a PR editing the workflow file to neuter its own check — is left to review, see
+`doc/report-pr-validation.md`. No `paths:` filter on purpose: a path-filtered workflow never reports
+on code PRs, which blocks them forever once the check is made required; it exits early instead.
+The script is plain `.ts` run by Node's type-stripping (no build step), hence `.ts` import
+extensions and `import { Ajv2020 } from 'ajv/dist/2020.js'` — the default import type-checks as
+non-constructable under `module: nodenext`. Rules are pure (`scripts/reportPr/checkReportPr.ts`) and
+tested with an in-memory tree; `scripts/` sits outside `src/`, so it doesn't count toward coverage.
+
+## Anything read off a PR branch is untrusted — validate before rendering
+
+`StatsDashboard` and `ReportView` fetch `report.json` straight from a contributor's branch (or, for
+`ReportView`, from whatever owner/repo/branch/path the link names), so it can be arbitrary JSON. Both
+now run it through `validateReport()` first: rendering `report.card.name` on a file with no `card`
+threw during render, and with no error boundary that blanked the whole page — one malformed PR broke
+`/stats` for every visitor. An invalid report shows as "❓ unreadable" in the dashboard, not as ready.
+Related: the app's code and its reports share one repo, so the open-PR list also contains ordinary
+code PRs — `loadRow()` drops any PR with no `reports/**.json` in its changed files instead of listing
+it as a ready report. And a fork isn't always named like upstream (`scryfix-1` when the name is
+taken) — use `OpenPullRequest.headRepo`, never `UPSTREAM_REPO.repo`, for anything on the head side.
+
+## Report branch is named after the report id — retries must reset it, not recreate it
+
+`submitReport()` names the branch `{report_id}`, and `WizardSummary` keeps one id for the life of the
+review screen, so a retry after a mid-way failure (branch created, a file upload or the PR call
+failed) hit 422 "Reference already exists" forever. `createBranch()` now catches that 422 and
+force-resets the branch to the base sha (`git.updateRef`, `force: true`) so every file is committed
+again from scratch. Safe because the id is a fresh random UUID: nothing else can own that branch.
+
 ## `defaults.run.working-directory` doesn't apply to `uses:` action steps
 
 `test.yml`/`deploy.yml` set `defaults.run.working-directory: scryfix` so every `run:` step's shell
@@ -18,8 +150,8 @@ inherit `defaults.run.working-directory` the way `run:` steps do.
 and `UPSTREAM_REPO` in `src/lib/github.ts` was initially pointed at a separate `acatoire/scryfix-reports`
 per that doc — but that repo doesn't exist, and the user corrected this: the real target is the app's
 own repo, `acatoire/scryfix`, with reports living under a `/reports` folder inside it rather than a
-second repo. `UPSTREAM_REPO` now points there. The plan doc's separate-repo diagram hasn't been updated
-to match — treat `UPSTREAM_REPO`'s actual value as the source of truth over that doc for now.
+second repo. `UPSTREAM_REPO` now points there. (`doc/project-plan.md` §2/§4.5 were brought in line
+in the #20 cleanup.)
 
 ## GitHub write client (`src/lib/github.ts`) — fork-then-clone is async, retry the ref fetch
 
@@ -247,14 +379,21 @@ looks up another printing of the same card; the wizard asks for the missing set 
 stays pure and the same printing always lands in the same folder — which is what makes the duplicate
 check for `_unlisted` meaningful.
 
-## mythic.tool search URL is unverified; multi-database compare was cancelled
+## Mythic Tools search link; multi-database compare was cancelled
 
-`MythicToolCheck` (phase 3 item 6) links to `https://mythic.tool/?q={card name}`. That URL was written
-from memory without checking the live site — verify it before relying on the link. Phase 3 item 9 (extend
+`MythicToolCheck` (phase 3 item 6) links to `https://mythic.tools/cards/search?q={card name}`. The site is
+**mythic.tools** — the plan's "mythic.tool" is not a domain at all (there is no `.tool` TLD), and the first
+version of the link pointed there. Checked on 2026-12-05: `/cards/search` is in the site's sitemap and the
+page served for `?q=Cold-Eyed+Selkie` carries the query in its title. Phase 3 item 9 (extend
 the checkbox into a multi-database compare tool, e.g. Gatherer/Cardmarket) was cancelled: keep the single
-mythic.tool checkbox, no database registry.
+Mythic Tools checkbox, no database registry.
 
 ## "+1" on reports only covers open PRs
 
 Merged reports have no tracking issue yet (still TBD in project-plan §8), so `confirmOpenReport()` only
 handles open PRs (👍 reaction + optional comment).
+
+The token is only known to be good once GitHub accepts a call: `DuplicateCheck` treats "a token is stored"
+as signed in, so a 401 from `confirmOpenReport()` clears the stored token and brings `GitHubConnect` back
+(otherwise a revoked or expired token fails forever with no way to enter another). The reaction is
+idempotent on GitHub's side, the comment is not — hence the in-flight guard on "Send confirmation".

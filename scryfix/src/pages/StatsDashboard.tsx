@@ -4,15 +4,22 @@ import TimeSeriesChart from '../components/TimeSeriesChart'
 import { UPSTREAM_REPO } from '../lib/github'
 import {
   findReportJsonPath,
+  getOpenReportsIndex,
   getRawJson,
   getStatsHistory,
+  isRateLimitError,
   listOpenPullRequests,
+  type IndexedPullRequest,
   type OpenPullRequest,
+  type OpenReportsIndex,
   type StatsSnapshot,
 } from '../lib/githubRead'
 import type { Report } from '../report/types'
+import { validateReport } from '../report/validateReport'
 import './StatsDashboard.css'
 
+// `report: null` means the PR does carry a report.json but it couldn't be loaded or doesn't match
+// the schema — shown as "unreadable" rather than silently passed off as ready for review.
 interface PullRequestRow {
   pr: OpenPullRequest
   reportPath: string | null
@@ -31,32 +38,102 @@ function formatBytes(bytes: number): string {
   return `${value.toFixed(1)} ${units[unitIndex]}`
 }
 
-async function loadRow(pr: OpenPullRequest): Promise<PullRequestRow> {
-  try {
-    const reportPath = await findReportJsonPath(UPSTREAM_REPO, pr.number)
-    if (!reportPath) return { pr, reportPath: null, report: null }
-    const report = await getRawJson<Report>(pr.headOwner, UPSTREAM_REPO.repo, pr.headBranch, reportPath)
-    return { pr, reportPath, report }
-  } catch {
-    return { pr, reportPath: null, report: null }
+// What the snapshot index already knows about a PR. Matched on the head too, not just the number,
+// so an entry can never be applied to a different branch than the one it was computed for.
+function indexedEntry(index: OpenReportsIndex | null, pr: OpenPullRequest): IndexedPullRequest | undefined {
+  return index?.pullRequests.find(
+    (entry) =>
+      entry.number === pr.number &&
+      entry.headOwner === pr.headOwner &&
+      entry.headRepo === pr.headRepo &&
+      entry.headBranch === pr.headBranch,
+  )
+}
+
+// Resolves to null for a PR that isn't a report at all (a code/doc PR on the app itself, which
+// lives in the same repo) — those don't belong in this table.
+async function loadRow(pr: OpenPullRequest, index: OpenReportsIndex | null): Promise<PullRequestRow | null> {
+  let reportPath: string | null
+  const known = indexedEntry(index, pr)
+  if (known) {
+    reportPath = known.reportPath
+  } else {
+    // Only PRs opened since the last snapshot get here — one API request each.
+    try {
+      reportPath = await findReportJsonPath(UPSTREAM_REPO, pr.number)
+    } catch {
+      return { pr, reportPath: null, report: null }
+    }
   }
+  if (!reportPath) return null
+  try {
+    // The file comes straight off a contributor's branch — anyone can open a PR with arbitrary
+    // JSON in it, so it must pass the schema before any of its fields are rendered.
+    const report = await getRawJson<Report>(pr.headOwner, pr.headRepo, pr.headBranch, reportPath)
+    const { valid } = await validateReport(report)
+    return { pr, reportPath, report: valid ? report : null }
+  } catch {
+    return { pr, reportPath, report: null }
+  }
+}
+
+interface LoadedRows {
+  rows: PullRequestRow[]
+  // Set when the live list couldn't be had and the rows come from the snapshot index instead.
+  staleSince: string | null
+}
+
+async function loadRows(): Promise<LoadedRows> {
+  const index = await getOpenReportsIndex(UPSTREAM_REPO)
+  let prs: OpenPullRequest[]
+  let staleSince: string | null = null
+  try {
+    prs = await listOpenPullRequests(UPSTREAM_REPO)
+  } catch (err) {
+    if (!index) throw err
+    prs = index.pullRequests
+    staleSince = index.generatedAt
+  }
+  const loaded = await Promise.all(prs.map((pr) => loadRow(pr, index)))
+  return { rows: loaded.filter((row) => row !== null), staleSince }
+}
+
+function formatSnapshotDate(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+function linkQuery(pr: OpenPullRequest, reportPath: string): string {
+  return new URLSearchParams({
+    owner: pr.headOwner,
+    repo: pr.headRepo,
+    branch: pr.headBranch,
+    path: reportPath,
+  }).toString()
 }
 
 function StatsDashboard() {
   const [rows, setRows] = useState<PullRequestRow[] | null>(null)
   const [history, setHistory] = useState<StatsSnapshot[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [staleSince, setStaleSince] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
 
-    listOpenPullRequests(UPSTREAM_REPO)
-      .then((prs) => Promise.all(prs.map(loadRow)))
+    loadRows()
       .then((loaded) => {
-        if (!cancelled) setRows(loaded)
+        if (cancelled) return
+        setRows(loaded.rows)
+        setStaleSince(loaded.staleSince)
       })
-      .catch(() => {
-        if (!cancelled) setError('Could not load open pull requests from GitHub.')
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setError(
+          isRateLimitError(err)
+            ? "GitHub's hourly limit for anonymous requests has been reached from your network — try again in a little while."
+            : 'Could not load open pull requests from GitHub.',
+        )
       })
 
     getStatsHistory(UPSTREAM_REPO).then((data) => {
@@ -78,11 +155,17 @@ function StatsDashboard() {
 
       {error && <p className="wizard-error">{error}</p>}
 
-      <h2>Open pull requests</h2>
-      {rows === null ? (
+      <h2>Open reports</h2>
+      {staleSince && (
+        <p className="stats-stale-notice">
+          GitHub isn't answering live requests right now — showing the list as of {formatSnapshotDate(staleSince)}.
+          Reports opened since then are missing.
+        </p>
+      )}
+      {error ? null : rows === null ? (
         <p>Loading open pull requests…</p>
       ) : rows.length === 0 ? (
-        <p>No open pull requests right now.</p>
+        <p>No open reports right now.</p>
       ) : (
         <table className="stats-pr-table">
           <thead>
@@ -98,7 +181,15 @@ function StatsDashboard() {
               return (
                 <tr key={pr.number}>
                   <td>
-                    {report?.incomplete ? (
+                    {!report ? (
+                      <span
+                        title="Could not read this report — it failed to load or does not match the report schema"
+                        aria-label="Unreadable report"
+                        className="stats-pr-status-unreadable"
+                      >
+                        ❓
+                      </span>
+                    ) : report.incomplete ? (
                       <span
                         title="Needs completion — the report is missing required data"
                         aria-label="Needs completion"
@@ -119,7 +210,7 @@ function StatsDashboard() {
                     </a>
                     {reportPath && (
                       <Link
-                        to={`/report?owner=${pr.headOwner}&repo=${UPSTREAM_REPO.repo}&branch=${pr.headBranch}&path=${encodeURIComponent(reportPath)}`}
+                        to={`/report?${linkQuery(pr, reportPath)}`}
                         title="View in app"
                         aria-label="View in app"
                       >
@@ -128,7 +219,7 @@ function StatsDashboard() {
                     )}
                     {folderPath && (
                       <a
-                        href={`https://github.com/${pr.headOwner}/${UPSTREAM_REPO.repo}/tree/${pr.headBranch}/${folderPath}`}
+                        href={`https://github.com/${pr.headOwner}/${pr.headRepo}/tree/${pr.headBranch}/${folderPath}`}
                         target="_blank"
                         rel="noreferrer"
                         title="Report folder"

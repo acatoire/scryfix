@@ -19,9 +19,18 @@ vi.mock('./components/CardLookup', () => ({
 }))
 
 vi.mock('./components/DuplicateCheck', () => ({
-  default: ({ onStart, onCancel }: { onStart: (id: string) => void; onCancel: () => void }) => (
+  default: ({
+    onStart,
+    onCancel,
+    lockedWizardId,
+  }: {
+    onStart: (id: string) => void
+    onCancel: () => void
+    lockedWizardId?: string
+  }) => (
     <div>
-      <button type="button" onClick={() => onStart('other')}>
+      <p>stub-locked-wizard-{lockedWizardId ?? 'none'}</p>
+      <button type="button" onClick={() => onStart(lockedWizardId ?? 'other')}>
         stub-start-wizard
       </button>
       <button type="button" onClick={onCancel}>
@@ -113,6 +122,7 @@ describe('App', () => {
     render(<App />)
 
     await userEvent.click(screen.getByText('stub-confirm-card'))
+    expect(screen.getByText('stub-locked-wizard-none')).toBeInTheDocument()
     await userEvent.click(screen.getByText('stub-start-wizard'))
     expect(screen.getByText('stub-batch-0')).toBeInTheDocument()
     expect(screen.getByText('stub-initial-description-none')).toBeInTheDocument()
@@ -120,10 +130,17 @@ describe('App', () => {
     await userEvent.click(screen.getByText('stub-add-card'))
     expect(screen.getByText(/Multi-card report: 1 card queued/)).toBeInTheDocument()
 
-    // Later cards skip the wizard chooser (same wizard as the first card) and don't reset the clock.
+    // Later cards go through the duplicate check too, but with the first card's wizard locked in,
+    // and don't reset the clock.
     now.mockReturnValue(5000)
     await userEvent.click(screen.getByText('stub-confirm-card'))
-    expect(screen.queryByText('stub-start-wizard')).not.toBeInTheDocument()
+    expect(screen.getByText('stub-locked-wizard-other')).toBeInTheDocument()
+    expect(screen.queryByText('stub-batch-1')).not.toBeInTheDocument()
+    // Backing out of the check keeps the queued card.
+    await userEvent.click(screen.getByText('stub-cancel-check'))
+    expect(screen.getByText(/Multi-card report: 1 card queued/)).toBeInTheDocument()
+    await userEvent.click(screen.getByText('stub-confirm-card'))
+    await userEvent.click(screen.getByText('stub-start-wizard'))
     expect(screen.getByText('stub-wizard-config-other')).toBeInTheDocument()
     expect(screen.getByText('stub-batch-1')).toBeInTheDocument()
     expect(screen.getByText('stub-started-at-value-1000')).toBeInTheDocument()
@@ -136,9 +153,9 @@ describe('App', () => {
     expect(screen.getByText('Look up a card to start reporting a data error on Scryfall.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Discard queued cards' })).not.toBeInTheDocument()
 
-    // After a discard, the next card starts a fresh report: duplicate check again, new clock.
+    // After a discard, the next card starts a fresh report: free choice of wizard, new clock.
     await userEvent.click(screen.getByText('stub-confirm-card'))
-    expect(screen.getByText('stub-start-wizard')).toBeInTheDocument()
+    expect(screen.getByText('stub-locked-wizard-none')).toBeInTheDocument()
     await userEvent.click(screen.getByText('stub-start-wizard'))
     expect(screen.getByText('stub-batch-0')).toBeInTheDocument()
     expect(screen.getByText('stub-started-at-value-5000')).toBeInTheDocument()

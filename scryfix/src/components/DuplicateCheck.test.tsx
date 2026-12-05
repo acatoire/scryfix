@@ -99,6 +99,19 @@ describe('DuplicateCheck', () => {
     )
   })
 
+  it('keeps the wizard of a multi-card report instead of offering the choice again', async () => {
+    findRelatedReports.mockResolvedValue([openReport])
+    const onStart = vi.fn()
+    render(<DuplicateCheck card={card} onStart={onStart} onCancel={() => {}} lockedWizardId="other" />)
+
+    // The known reports of this card are still shown.
+    expect(await screen.findByRole('link', { name: '[missing_image_language] X' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('What kind of problem is it?')).not.toBeInTheDocument()
+    expect(screen.getByText('Other data error')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(onStart).toHaveBeenCalledWith('other')
+  })
+
   it('calls onCancel from Back', async () => {
     findRelatedReports.mockResolvedValue([])
     const onCancel = vi.fn()

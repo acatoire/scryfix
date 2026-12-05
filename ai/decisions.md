@@ -370,6 +370,19 @@ layout and the report schema are unchanged. `ReportHome` queues finished cards (
 pre-fills the next card's wizard with the shared description/links. Trade-off: a batch is all-or-nothing
 in review, and "Download report (.zip)" only bundles the current card.
 
+What follows from "one PR, several report files" (fixed while updating PR #9 — keep them in mind):
+
+- All cards go into **one commit** (`createReportCommit()` takes every file of the batch), so a failure
+  midway never leaves a PR with half its cards.
+- Nothing may assume a PR has a single `report.json`: `findReportJsonPaths()` returns them all, and the
+  snapshot index carries `report_paths` (array) next to the older `report_path` (first one, kept so an
+  index written before the change still reads). The duplicate check matches **any** of them — otherwise
+  cards 2..n of a batch are invisible to it. The dashboard shows the first card plus "+ N more cards".
+- Every card goes through `DuplicateCheck`, the later ones with the wizard locked (`lockedWizardId`):
+  the wizard is shared by the batch, the known reports are per card.
+- A PR body over 65536 characters is rejected by GitHub; `buildBatchPrBody()` falls back to one line
+  per report past 60000.
+
 ## Unlisted printings: the looked-up card is a sibling printing
 
 `unlisted_printing` reports a printing Scryfall doesn't have, so there is nothing to look up. The user

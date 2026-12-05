@@ -287,7 +287,7 @@ function WizardSummary({ config, card, answers, skipped, onExit, startedAt, batc
           Start a new report
         </button>
         {onAddCard && !prUrl && (
-          <button type="button" onClick={handleAddCard}>
+          <button type="button" disabled={submitting} onClick={handleAddCard}>
             Add another card to this report
           </button>
         )}

@@ -10,6 +10,8 @@ import MythicToolCheck from './MythicToolCheck'
 interface DuplicateCheckProps {
   card: ScryfallCard
   onStart: (wizardId: string) => void
+  // Set for the later cards of a multi-card report: the wizard is the first card's, not a choice.
+  lockedWizardId?: string
   onCancel: () => void
 }
 
@@ -18,7 +20,8 @@ type Lookup = { kind: 'loading' } | { kind: 'error' } | { kind: 'done'; reports:
 // Runs right after card lookup, before a wizard is chosen (doc/project-plan.md §4.3): shows what is
 // already known about the card, lets the user "+1" an open report instead of filing a duplicate
 // (§4.4), and offers a Mythic Tools search.
-function DuplicateCheck({ card, onStart, onCancel }: DuplicateCheckProps) {
+function DuplicateCheck({ card, onStart, onCancel, lockedWizardId }: DuplicateCheckProps) {
+  const lockedWizard = WIZARDS.find((wizard) => wizard.id === lockedWizardId)
   const [lookup, setLookup] = useState<Lookup>({ kind: 'loading' })
   const [wizardId, setWizardId] = useState(WIZARDS[0].id)
   const [confirming, setConfirming] = useState<number | null>(null)
@@ -128,23 +131,29 @@ function DuplicateCheck({ card, onStart, onCancel }: DuplicateCheckProps) {
 
       <MythicToolCheck card={card} />
 
-      <label className="wizard-field">
-        What kind of problem is it?
-        <select value={wizardId} onChange={(event) => setWizardId(event.target.value)}>
-          {WIZARDS.map((wizard) => (
-            <option key={wizard.id} value={wizard.id}>
-              {wizard.title}
-            </option>
-          ))}
-        </select>
-      </label>
+      {lockedWizard ? (
+        <p>
+          Same kind of problem as the other cards of this report: <strong>{lockedWizard.title}</strong>.
+        </p>
+      ) : (
+        <label className="wizard-field">
+          What kind of problem is it?
+          <select value={wizardId} onChange={(event) => setWizardId(event.target.value)}>
+            {WIZARDS.map((wizard) => (
+              <option key={wizard.id} value={wizard.id}>
+                {wizard.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <div className="wizard-nav">
         <button type="button" onClick={onCancel}>
           Back
         </button>
-        <button type="button" onClick={() => onStart(wizardId)}>
-          Start report
+        <button type="button" onClick={() => onStart(lockedWizard?.id ?? wizardId)}>
+          {lockedWizard ? 'Continue' : 'Start report'}
         </button>
       </div>
     </div>

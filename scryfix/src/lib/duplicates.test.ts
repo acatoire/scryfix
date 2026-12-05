@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getContent, getOpenReportsIndex, listOpenPullRequests, findReportJsonPath } = vi.hoisted(() => ({
+const { getContent, getOpenReportsIndex, listOpenPullRequests, findReportJsonPaths } = vi.hoisted(() => ({
   getContent: vi.fn(),
   getOpenReportsIndex: vi.fn(),
   listOpenPullRequests: vi.fn(),
-  findReportJsonPath: vi.fn(),
+  findReportJsonPaths: vi.fn(),
 }))
 
 vi.mock('@octokit/rest', () => ({
@@ -16,7 +16,7 @@ vi.mock('@octokit/rest', () => ({
 vi.mock('./githubRead', () => ({
   getOpenReportsIndex,
   listOpenPullRequests,
-  findReportJsonPath,
+  findReportJsonPaths,
   rawFileUrl: (owner: string, repo: string, ref: string, path: string) =>
     `https://raw.githubusercontent.com/${owner}/${repo}/${ref}/${path}`,
 }))
@@ -116,9 +116,9 @@ describe('findOpenReports', () => {
     getOpenReportsIndex.mockResolvedValue({
       generatedAt: '2026-12-05T03:17:00Z',
       pullRequests: [
-        { ...pr(1), reportPath: 'reports/woe/287/x.json' },
-        { ...pr(2), reportPath: 'reports/woe/28/y.json' },
-        { ...pr(3), reportPath: null },
+        { ...pr(1), reportPath: 'reports/woe/287/x.json', reportPaths: ['reports/woe/287/x.json'] },
+        { ...pr(2), reportPath: 'reports/woe/28/y.json', reportPaths: ['reports/woe/28/y.json'] },
+        { ...pr(3), reportPath: null, reportPaths: [] },
       ],
     })
 
@@ -133,31 +133,50 @@ describe('findOpenReports', () => {
         prNumber: 1,
       },
     ])
-    expect(findReportJsonPath).not.toHaveBeenCalled()
+    expect(findReportJsonPaths).not.toHaveBeenCalled()
   })
 
   it('inspects only the PRs opened since the snapshot, and survives one that cannot be read', async () => {
     listOpenPullRequests.mockResolvedValue([pr(1), pr(2), pr(3)])
     getOpenReportsIndex.mockResolvedValue({
       generatedAt: '2026-12-05T03:17:00Z',
-      pullRequests: [{ ...pr(1), reportPath: 'reports/woe/287/x.json' }],
+      pullRequests: [{ ...pr(1), reportPath: 'reports/woe/287/x.json', reportPaths: ['reports/woe/287/x.json'] }],
     })
-    findReportJsonPath.mockImplementation(async (_upstream: unknown, number: number) => {
+    findReportJsonPaths.mockImplementation(async (_upstream: unknown, number: number) => {
       if (number === 2) throw new Error('rate limited')
-      return 'reports/woe/287/z.json'
+      return ['reports/woe/287/z.json']
     })
 
     const result = await findOpenReports(upstream, 'reports/woe/287/')
 
     expect(result.map((r) => r.prNumber)).toEqual([1, 3])
-    expect(findReportJsonPath).toHaveBeenCalledTimes(2)
+    expect(findReportJsonPaths).toHaveBeenCalledTimes(2)
+  })
+
+  it('finds a card that is not the first one of a multi-card report', async () => {
+    listOpenPullRequests.mockResolvedValue([pr(1), pr(2)])
+    getOpenReportsIndex.mockResolvedValue({
+      generatedAt: '2026-12-05T03:17:00Z',
+      pullRequests: [
+        {
+          ...pr(1),
+          reportPath: 'reports/woe/12/a.json',
+          reportPaths: ['reports/woe/12/a.json', 'reports/woe/287/b.json'],
+        },
+      ],
+    })
+    findReportJsonPaths.mockResolvedValue(['reports/woe/13/c.json', 'reports/woe/287/d.json'])
+
+    const result = await findOpenReports(upstream, 'reports/woe/287/')
+
+    expect(result.map((r) => r.prNumber)).toEqual([1, 2])
   })
 
   it('finds an unlisted report by its folder, whatever its title says', async () => {
     listOpenPullRequests.mockResolvedValue([pr(5, '[unlisted_printing] Cold-Eyed Selkie (AFC #183)')])
     getOpenReportsIndex.mockResolvedValue({
       generatedAt: '2026-12-05T03:17:00Z',
-      pullRequests: [{ ...pr(5), reportPath: 'reports/_unlisted/xyz/0a1b2c3d/r.json' }],
+      pullRequests: [{ ...pr(5), reportPath: 'reports/_unlisted/xyz/0a1b2c3d/r.json', reportPaths: ['reports/_unlisted/xyz/0a1b2c3d/r.json'] }],
     })
 
     expect(await findOpenReports(upstream, 'reports/_unlisted/xyz/')).toHaveLength(1)
@@ -168,7 +187,7 @@ describe('findOpenReports', () => {
     listOpenPullRequests.mockRejectedValue({ status: 403, message: 'API rate limit exceeded' })
     getOpenReportsIndex.mockResolvedValue({
       generatedAt: '2026-12-05T03:17:00Z',
-      pullRequests: [{ ...pr(1), reportPath: 'reports/woe/287/x.json' }],
+      pullRequests: [{ ...pr(1), reportPath: 'reports/woe/287/x.json', reportPaths: ['reports/woe/287/x.json'] }],
     })
     expect(await findOpenReports(upstream, 'reports/woe/287/')).toHaveLength(1)
   })
@@ -182,7 +201,7 @@ describe('findOpenReports', () => {
   it('leaves error type null when the title has no tag', async () => {
     listOpenPullRequests.mockResolvedValue([pr(3, 'plain')])
     getOpenReportsIndex.mockResolvedValue(null)
-    findReportJsonPath.mockResolvedValue('reports/woe/287/x.json')
+    findReportJsonPaths.mockResolvedValue(['reports/woe/287/x.json'])
     expect((await findOpenReports(upstream, 'reports/woe/287/'))[0].errorType).toBeNull()
   })
 })
@@ -195,7 +214,7 @@ describe('combined lookups', () => {
   it('puts open PRs before merged reports', async () => {
     getContent.mockResolvedValue({ data: [{ name: 'a.json', type: 'file', html_url: 'u' }] })
     listOpenPullRequests.mockResolvedValue([pr(1)])
-    findReportJsonPath.mockResolvedValue('reports/woe/287/x.json')
+    findReportJsonPaths.mockResolvedValue(['reports/woe/287/x.json'])
     const result = await findRelatedReports(upstream, 'woe', '287')
     expect(result.map((r) => r.status)).toEqual(['open', 'merged'])
   })
@@ -203,7 +222,7 @@ describe('combined lookups', () => {
   it('finds unlisted reports for a set', async () => {
     getContent.mockResolvedValue({ data: [{ name: 'k', type: 'dir', html_url: 'u' }] })
     listOpenPullRequests.mockResolvedValue([pr(5)])
-    findReportJsonPath.mockResolvedValue('reports/_unlisted/xyz/k/r.json')
+    findReportJsonPaths.mockResolvedValue(['reports/_unlisted/xyz/k/r.json'])
     const result = await findRelatedUnlistedReports(upstream, 'xyz')
     expect(result).toHaveLength(2)
   })
@@ -211,7 +230,7 @@ describe('combined lookups', () => {
   it('still shows the open PRs when the merged-reports lookup is rate-limited, and the reverse', async () => {
     getContent.mockRejectedValue({ status: 403, message: 'API rate limit exceeded' })
     listOpenPullRequests.mockResolvedValue([pr(1)])
-    findReportJsonPath.mockResolvedValue('reports/woe/287/x.json')
+    findReportJsonPaths.mockResolvedValue(['reports/woe/287/x.json'])
     expect((await findRelatedReports(upstream, 'woe', '287')).map((r) => r.status)).toEqual(['open'])
 
     getContent.mockResolvedValue({ data: [{ name: 'a.json', type: 'file', html_url: 'u' }] })

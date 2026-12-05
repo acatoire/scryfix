@@ -243,6 +243,27 @@ describe('checkReportPr', () => {
   })
 })
 
+describe('multi-card report PRs', () => {
+  const OTHER = 'reports/afc/184'
+  const second = makeReport({
+    report_id: 'r2',
+    card: { ...makeReport().card, collector_number: '184' },
+    fix_files: [{ type: 'image', path: 'r2_fix_1.png' }],
+  })
+
+  it('accepts one PR that adds a report folder per card', () => {
+    const tree = { ...validTree, [`${OTHER}/r2.json`]: second, [`${OTHER}/r2_fix_1.png`]: PNG }
+    expect(run(tree)).toEqual({ isReportPr: true, errors: [] })
+  })
+
+  it('checks every folder of the PR, not only the first', () => {
+    const tree = { ...validTree, [`${OTHER}/r2.json`]: second }
+    expect(run(tree).errors).toEqual([
+      { path: `${OTHER}/r2.json`, message: 'Image "r2_fix_1.png" is listed in the report but missing from the folder.' },
+    ])
+  })
+})
+
 describe('helpers', () => {
   it('treats everything under reports/ except the READMEs as a report file', () => {
     expect(isReportFile('reports/afc/183/r1.json')).toBe(true)

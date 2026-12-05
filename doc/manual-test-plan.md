@@ -218,6 +218,32 @@ _Last change: session restored after a reload, Disconnect button, token hint now
    finishes, wait for the error, go back online and click "Submit as GitHub PR" again. It succeeds,
    and the PR still has exactly one commit. "Error details" under the error never shows your token.
 
+### Multi-card reports
+
+_Last change: first version — several cards in one pull request (PR #9)._
+
+Use two or three cards with the same problem (e.g. the same card missing its image in several sets).
+
+1. Finish the wizard for the first card. On the review screen, click "Add another card to this
+   report": you are back on the card lookup, under "Multi-card report: 1 card queued…".
+2. Look up the second card. Its known reports are checked like for any card, but the kind of
+   problem is not asked again ("Same kind of problem as the other cards of this report: …",
+   button "Continue"). "Back" returns to the lookup and the first card is still queued.
+3. In the wizard, the description and the external links are already filled with the first card's;
+   the language, fix files and evidence are empty.
+4. The review screen says "Multi-card report: 1 other card queued (…) — all submitted together in
+   one pull request." Add a third card the same way, or submit.
+5. Submit. One PR is opened: its title is "[type] N cards: name, name…", its body has one section
+   per card, it has **one commit**, and its files sit in one `reports/{set}/{number}/` folder per
+   card. The `validate` check is green.
+6. While the submission is running, "Add another card to this report" is disabled.
+7. Look any of the cards up again — including the second or third, right away and again after the
+   next daily snapshot: the PR is listed as "Open PR" for each of them.
+8. On the stats dashboard the PR is one row: the first card, followed by "+ N more cards".
+9. Start a batch, queue one card, then "Discard queued cards": the page is back to a plain lookup,
+   and the next card asks for the kind of problem again.
+10. "Download report (.zip)" on a batch only contains the card on screen — known limitation.
+
 ### Anti-spam gates
 
 _Last change: first version — minimum wizard duration, minimum delay between two reports (PR #5)._
@@ -286,7 +312,7 @@ With at least one complete and one incomplete test PR open from section 4:
    test PR opened today counts, the older ones don't. `open-reports.json` is fetched from
    `raw.githubusercontent.com`.
 10. Run the "Stats Snapshot" workflow by hand (Actions → Stats Snapshot → Run workflow). When it has
-    pushed, `open-reports.json` on the **`stats` branch** lists your test PRs with their `report_path`, and a
+    pushed, `open-reports.json` on the **`stats` branch** lists your test PRs with their `report_path` and `report_paths` (every report of a multi-card PR), and a
     reload of the dashboard makes exactly one `api.github.com` request.
     The run adds one commit to the `stats` branch and **none to `main`** (#21).
 11. Rate-limit fallback: in dev tools, block requests to `api.github.com` (network request

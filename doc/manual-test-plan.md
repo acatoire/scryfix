@@ -14,8 +14,9 @@ Mark a step ✅ / ❌ as you go; for a ❌, note what you saw and open an issue.
 
 You need:
 
-- A GitHub account with a fork-able view of `acatoire/scryfix`, and a fine-grained personal access
-  token that can write contents and open pull requests on your fork.
+- A GitHub account and a **classic** personal access token with the `public_repo` scope. A
+  fine-grained token only works on repositories you own: fine for the repo owner, but it is not what
+  an outside contributor can use, so test with a classic one at least once.
 - A few test files (anything will do, these are only examples):
   - `good.png` and `good.jpg` — ordinary card images, under 10 MB.
   - `IMG_0001.JPG` — a JPEG with an upper-case extension.
@@ -117,11 +118,17 @@ _Last change: pasted links shown as links; file extension follows the real forma
 
 ## 4. Submitting to GitHub
 
-_Last change: a refused token fails immediately instead of after five retries (#19)._
+_Last change: session restored after a reload, Disconnect button, token hint now asks for a classic token (#16)._
 
 1. On the review screen, paste a wrong token and click "Connect GitHub". An error is shown, nothing
    is submitted.
-2. Paste your real token. "Connected as {your login}." appears, and so does "Submit as GitHub PR".
+2. The hint under the field asks for a **classic** token with the `public_repo` scope.
+   Paste your real token with a space before and after it. "Connected as {your login}." appears,
+   and so does "Submit as GitHub PR".
+   - Click "Disconnect": the token field is back and "Submit as GitHub PR" is gone. Connect again.
+   - Session restore can't be seen here (a reload restarts the wizard), but check it doesn't break
+     anything: reload the page, redo the wizard up to the review screen in the **same tab** — you
+     are connected automatically, without pasting the token. In a new tab, the field is shown.
 3. Click "Submit as GitHub PR" for a report with at least two uploaded images. After a few seconds:
    "Submitted! View the pull request."
 4. Open the pull request. Check:
@@ -133,8 +140,8 @@ _Last change: a refused token fails immediately instead of after five retries (#
    - the images render in GitHub's diff view.
 5. On your fork, the branch is named after the report id.
 6. Submit an **incomplete** report (no fix file). The PR body carries the "⚠️ Incomplete report" line.
-7. Under-scoped token: connect with a token that can read but not write to your fork (e.g. a
-   fine-grained token with read-only contents). "Submit as GitHub PR" fails **within a second or
+7. Under-scoped token: connect with a token that cannot write (e.g. a classic token with no scope
+   ticked). "Submit as GitHub PR" fails **within a second or
    two** with GitHub's error message — not after a five-second wait.
 8. First-time fork: from an account that has never forked the repo, submit a report. It should
    succeed without a manual retry (the app waits for the fork to be ready).

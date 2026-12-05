@@ -51,8 +51,8 @@ session state, so this doesn't change the "no backend" nature of the app in any 
 └─────────────────────────────┘
                 │
                 ▼
-   github.com/<org>/scryfix-reports
-        (data repo, reviewed by small team)
+   github.com/acatoire/scryfix  →  /reports
+   (same repo as the app, reviewed by small team)
 ```
 
 No server component to run/maintain (no database, no session state). GitHub tokens are obtained via **Device Flow** (no
@@ -134,7 +134,7 @@ n- **GitHub OAuth Device Flow**, no client secret required.
 ### 4.3 Duplicate Detection
 
 - **Merged reports**: query repo contents at
-  `/reports/{set}/{number}/` (or `/reports/_unlisted/{set}/{hash}/`) via GitHub Contents API.
+  `/reports/{set}/{number}/` (or `/reports/_unlisted/{set}/{hash}/`) as a single commit via GitHub's git data API (blobs → tree → commit).
 - **Open PRs**: GitHub Search API,
   `search/issues?q=repo:{org}/{repo}+type:pr+state:open+{set}+{number}`, refined by checking the PR's changed files
   list.
@@ -149,6 +149,9 @@ n- **GitHub OAuth Device Flow**, no client secret required.
   comment via the API. No new file, no new PR. App just thanks the user — no further action needed on their end.
 
 ### 4.5 Repo Layout
+
+Reports live in a `/reports` folder of the app's own repository (`acatoire/scryfix`), not in a separate data repo as
+first planned — one repo to fork, one place for issues and PRs. See `ai/decisions.md`.
 
 ```
 /reports/{set}/{number}/{report_id}.json
@@ -170,8 +173,8 @@ n- **GitHub OAuth Device Flow**, no client secret required.
 ### 4.6 Merge Policy
 
 - Small maintainer team reviews and merges manually — no auto-merge in v1.
-- Future: could add CI validation (schema lint, image size checks) as a GitHub Action on PR open — not required for MVP
-  but easy to bolt on later since it's just a repo.
+- CI validation (schema, folder/path, attachment type and size) runs on every PR that touches `/reports` —
+  `.github/workflows/validate-reports.yml`, rules in [`report-pr-validation.md`](report-pr-validation.md).
 
 ---
 
@@ -360,9 +363,15 @@ blank textarea.
   ],
   "reporter": {
     "github_username": "optional, filled from OAuth if not anonymous"
-  }
+  },
+  "incomplete": false,
+  "missing": []
 }
 ```
+
+- `incomplete` / `missing` — a report may be submitted without a required step (today: `fix_files`) so the community can
+  complete it later; `missing` lists the ids of the steps left empty. The authoritative definition of every field is
+  `scryfix/schema/report.schema.json` (see `doc/report-schema.md`); this example is illustrative.
 
 - `schema_version` lets consuming tools adapt as the format evolves.
 - `details` is intentionally a free-form bag whose shape is defined per wizard id — consumers should switch on
@@ -383,7 +392,7 @@ blank textarea.
   submitted is just... not submitted (could add "save draft to localStorage" as a small nice-to-have, not required for
   MVP).
 - Scryfall API calls: direct fetch, read-only, no auth needed.
-- GitHub API calls: REST (Contents API for commits, Search API for dedup, Issues/PRs API for comments/reactions), via
+- GitHub API calls: REST (git data API for commits, Search API for dedup, Issues/PRs API for comments/reactions), via
   Device Flow token.
 - **CORS relay** (see §4.1): one small function deployed separately from the SPA, only touched during token
   acquisition. Cloudflare Workers is a good fit — free tier, no database, official "CORS header proxy" example to

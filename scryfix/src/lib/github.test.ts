@@ -6,14 +6,19 @@ const mockOctokit = {
   repos: {
     createFork: vi.fn(),
     get: vi.fn(),
-    createOrUpdateFileContents: vi.fn(),
   },
   git: {
     getRef: vi.fn(),
+    getCommit: vi.fn(),
+    createBlob: vi.fn(),
+    createTree: vi.fn(),
+    createCommit: vi.fn(),
     createRef: vi.fn(),
+    updateRef: vi.fn(),
   },
   pulls: {
     create: vi.fn(),
+    list: vi.fn(),
   },
 }
 
@@ -23,7 +28,8 @@ vi.mock('@octokit/rest', () => ({
   }),
 }))
 
-const { GitHubClientError, buildPrBody, describeGitHubError, submitReport } = await import('./github')
+const { GitHubClientError, buildPrBody, describeGitHubError, getLastReportDate, submitReport } =
+  await import('./github')
 
 function authWith(token: string | null): GitHubAuth {
   return { getToken: () => token, setToken: vi.fn() }
@@ -62,7 +68,11 @@ describe('submitReport', () => {
     mockOctokit.repos.get.mockResolvedValue({ data: { default_branch: 'main' } })
     mockOctokit.git.getRef.mockResolvedValue({ data: { object: { sha: 'base-sha' } } })
     mockOctokit.git.createRef.mockResolvedValue({ data: {} })
-    mockOctokit.repos.createOrUpdateFileContents.mockResolvedValue({ data: {} })
+    mockOctokit.git.getCommit.mockResolvedValue({ data: { tree: { sha: 'base-tree-sha' } } })
+    let blobCount = 0
+    mockOctokit.git.createBlob.mockImplementation(() => Promise.resolve({ data: { sha: `blob-${++blobCount}` } }))
+    mockOctokit.git.createTree.mockResolvedValue({ data: { sha: 'new-tree-sha' } })
+    mockOctokit.git.createCommit.mockResolvedValue({ data: { sha: 'new-commit-sha' } })
     mockOctokit.pulls.create.mockResolvedValue({
       data: { html_url: 'https://github.com/org/scryfix-reports/pull/1', number: 1 },
     })
@@ -79,7 +89,7 @@ describe('submitReport', () => {
     ).rejects.toThrow(GitHubClientError)
   })
 
-  it('forks, branches, commits the report, and opens a PR', async () => {
+  it('forks, commits the report and its files as one commit, and opens a PR', async () => {
     const file = new File(['pixels'], 'fix.png', { type: 'image/png' })
     const result = await submitReport({
       auth: authWith('token'),
@@ -89,21 +99,45 @@ describe('submitReport', () => {
     })
 
     expect(mockOctokit.repos.createFork).toHaveBeenCalledWith({ owner: 'org', repo: 'scryfix-reports' })
+    expect(mockOctokit.git.getCommit).toHaveBeenCalledWith({
+      owner: 'me',
+      repo: 'scryfix-reports',
+      commit_sha: 'base-sha',
+    })
+    expect(mockOctokit.git.createBlob).toHaveBeenCalledTimes(2)
+    expect(mockOctokit.git.createBlob).toHaveBeenNthCalledWith(1, {
+      owner: 'me',
+      repo: 'scryfix-reports',
+      content: btoa(JSON.stringify(report, null, 2)),
+      encoding: 'base64',
+    })
+    expect(mockOctokit.git.createBlob).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ content: btoa('pixels'), encoding: 'base64' }),
+    )
+    expect(mockOctokit.git.createTree).toHaveBeenCalledWith({
+      owner: 'me',
+      repo: 'scryfix-reports',
+      base_tree: 'base-tree-sha',
+      tree: [
+        { path: 'reports/afc/183/report-1.json', mode: '100644', type: 'blob', sha: 'blob-1' },
+        { path: 'reports/afc/183/report-1_fix_1.png', mode: '100644', type: 'blob', sha: 'blob-2' },
+      ],
+    })
+    expect(mockOctokit.git.createCommit).toHaveBeenCalledTimes(1)
+    expect(mockOctokit.git.createCommit).toHaveBeenCalledWith({
+      owner: 'me',
+      repo: 'scryfix-reports',
+      message: 'Add report report-1 for Cold-Eyed Selkie',
+      tree: 'new-tree-sha',
+      parents: ['base-sha'],
+    })
     expect(mockOctokit.git.createRef).toHaveBeenCalledWith({
       owner: 'me',
       repo: 'scryfix-reports',
       ref: 'refs/heads/report-1',
-      sha: 'base-sha',
+      sha: 'new-commit-sha',
     })
-    expect(mockOctokit.repos.createOrUpdateFileContents).toHaveBeenCalledTimes(2)
-    expect(mockOctokit.repos.createOrUpdateFileContents).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({ path: 'reports/afc/183/report-1.json', branch: 'report-1' }),
-    )
-    expect(mockOctokit.repos.createOrUpdateFileContents).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ path: 'reports/afc/183/report-1_fix_1.png', branch: 'report-1' }),
-    )
     expect(mockOctokit.pulls.create).toHaveBeenCalledWith({
       owner: 'org',
       repo: 'scryfix-reports',
@@ -113,6 +147,46 @@ describe('submitReport', () => {
       body: expect.stringContaining('Missing french image'),
     })
     expect(result).toEqual({ prUrl: 'https://github.com/org/scryfix-reports/pull/1', prNumber: 1 })
+  })
+
+  it('moves the branch onto the new commit when a previous attempt already created it', async () => {
+    mockOctokit.git.createRef.mockRejectedValue({ status: 422, message: 'Reference already exists' })
+    mockOctokit.git.updateRef.mockResolvedValue({ data: {} })
+
+    const result = await submitReport({
+      auth: authWith('token'),
+      upstream: { owner: 'org', repo: 'scryfix-reports' },
+      report,
+      files: [],
+    })
+
+    expect(mockOctokit.git.updateRef).toHaveBeenCalledWith({
+      owner: 'me',
+      repo: 'scryfix-reports',
+      ref: 'heads/report-1',
+      sha: 'new-commit-sha',
+      force: true,
+    })
+    expect(result.prNumber).toBe(1)
+  })
+
+  it('does not swallow a branch-creation failure that is not "already exists"', async () => {
+    mockOctokit.git.createRef.mockRejectedValue({ status: 403, message: 'Resource not accessible' })
+
+    await expect(
+      submitReport({ auth: authWith('token'), upstream: { owner: 'org', repo: 'scryfix-reports' }, report, files: [] }),
+    ).rejects.toMatchObject({ status: 403 })
+    expect(mockOctokit.git.updateRef).not.toHaveBeenCalled()
+  })
+
+  it('leaves no branch behind when building the commit fails', async () => {
+    mockOctokit.git.createBlob.mockRejectedValue({ status: 500, message: 'Server Error' })
+
+    await expect(
+      submitReport({ auth: authWith('token'), upstream: { owner: 'org', repo: 'scryfix-reports' }, report, files: [] }),
+    ).rejects.toMatchObject({ status: 500 })
+    expect(mockOctokit.git.createRef).not.toHaveBeenCalled()
+    expect(mockOctokit.pulls.create).not.toHaveBeenCalled()
   })
 
   it('routes unlisted reports under reports/_unlisted/{set}/{key}', async () => {
@@ -126,14 +200,25 @@ describe('submitReport', () => {
       files: [],
     })
 
-    expect(mockOctokit.repos.createOrUpdateFileContents).toHaveBeenCalledWith(
-      expect.objectContaining({ path: 'reports/_unlisted/ttl/abcd1234/report-1.json' }),
+    expect(mockOctokit.git.createTree).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tree: [expect.objectContaining({ path: 'reports/_unlisted/ttl/abcd1234/report-1.json' })],
+      }),
     )
+  })
+
+  it('fails at once, without retrying, when the ref lookup is refused for another reason', async () => {
+    mockOctokit.git.getRef.mockRejectedValue({ status: 403, message: 'Resource not accessible by personal access token' })
+
+    await expect(
+      submitReport({ auth: authWith('token'), upstream: { owner: 'org', repo: 'scryfix-reports' }, report, files: [] }),
+    ).rejects.toMatchObject({ status: 403 })
+    expect(mockOctokit.git.getRef).toHaveBeenCalledTimes(1)
   })
 
   it('retries fetching the default branch ref while a new fork is still cloning', async () => {
     mockOctokit.git.getRef
-      .mockRejectedValueOnce(new Error('Not Found'))
+      .mockRejectedValueOnce({ status: 404, message: 'Not Found' })
       .mockResolvedValueOnce({ data: { object: { sha: 'base-sha' } } })
     vi.stubGlobal('setTimeout', (fn: () => void) => {
       fn()
@@ -152,6 +237,45 @@ describe('submitReport', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+describe('getLastReportDate', () => {
+  const upstream = { owner: 'org', repo: 'scryfix-reports' }
+  const pr = (login: string, title: string, created_at: string) => ({ user: { login }, title, created_at })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it("returns the newest report PR of the account, skipping other authors and the account's code PRs", async () => {
+    mockOctokit.pulls.list.mockResolvedValue({
+      data: [
+        pr('someone', '[missing_image_language] A (AFC #1)', '2026-01-05T00:00:00Z'),
+        pr('Octocat', 'fix: typo in the readme', '2026-01-04T00:00:00Z'),
+        pr('Octocat', '[missing_image_language] B (AFC #2)', '2026-01-03T00:00:00Z'),
+        pr('octocat', '[missing_image_language] C (AFC #3)', '2026-01-02T00:00:00Z'),
+      ],
+    })
+
+    expect(await getLastReportDate(authWith('token'), upstream, 'octocat')).toBe('2026-01-03T00:00:00Z')
+    expect(mockOctokit.pulls.list).toHaveBeenCalledWith({
+      owner: 'org',
+      repo: 'scryfix-reports',
+      state: 'all',
+      sort: 'created',
+      direction: 'desc',
+      per_page: 100,
+    })
+  })
+
+  it('returns null when the account has no report PR', async () => {
+    mockOctokit.pulls.list.mockResolvedValue({ data: [pr('someone', '[x] A', '2026-01-05T00:00:00Z')] })
+    expect(await getLastReportDate(authWith('token'), upstream, 'octocat')).toBeNull()
+  })
+
+  it('refuses to run signed out', async () => {
+    await expect(getLastReportDate(authWith(null), upstream, 'octocat')).rejects.toThrow(GitHubClientError)
   })
 })
 

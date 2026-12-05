@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { loadEnv } from 'vite'
-import { defineConfig, type Plugin } from 'vitest/config'
+import { configDefaults, defineConfig, type Plugin } from 'vitest/config'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 
@@ -38,6 +41,43 @@ function injectProductionCsp(relayUrl: string | undefined): Plugin {
   }
 }
 
+// The report schema, compiled to plain validation code at build time and served as the module
+// `virtual:report-validator` (see src/report/validateReport.ts).
+// Why not `new Ajv().compile(schema)` in the browser: ajv builds its validator with `new Function`,
+// which the production CSP (`script-src 'self'`, no 'unsafe-eval') refuses. That made every submit
+// hang and every report on the dashboard "unreadable" on the deployed site, while all unit tests —
+// jsdom has no CSP — stayed green. The end-to-end tests (e2e/) run the real build and caught it.
+const VALIDATOR_MODULE = 'virtual:report-validator'
+const SCHEMA_FILE = fileURLToPath(new URL('./schema/report.schema.json', import.meta.url))
+
+function reportSchemaValidator(): Plugin {
+  const require = createRequire(import.meta.url)
+  return {
+    name: 'report-schema-validator',
+    resolveId: (id) => (id === VALIDATOR_MODULE ? `\0${VALIDATOR_MODULE}` : undefined),
+    load(id) {
+      if (id !== `\0${VALIDATOR_MODULE}`) return undefined
+      this.addWatchFile(SCHEMA_FILE)
+      const { Ajv2020 } = require('ajv/dist/2020') as typeof import('ajv/dist/2020.js')
+      const standaloneCode = (require('ajv/dist/standalone') as { default: (ajv: unknown, validate: unknown) => string })
+        .default
+      const ajv = new Ajv2020({ allErrors: true, code: { source: true, esm: true } })
+      const code = standaloneCode(ajv, ajv.compile(JSON.parse(readFileSync(SCHEMA_FILE, 'utf8'))))
+      // The generated code still `require()`s ajv's small runtime helpers (e.g. the code-point
+      // counter behind minLength) — turned into imports so the bundler can inline them.
+      const imports: string[] = []
+      const body = code.replace(/require\("([^"]+)"\)\.default/g, (_match, path: string) => {
+        const name = `__ajvRuntime${imports.length}`
+        imports.push(`import * as ${name}Module from ${JSON.stringify(path)};`)
+        imports.push(`const ${name} = ${name}Module.default?.default ?? ${name}Module.default;`)
+        return name
+      })
+      if (body.includes('require(')) this.error('report-schema-validator: unhandled require() in generated code')
+      return `${imports.join('\n')}\n${body.replace(/^"use strict";/, '')}`
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => ({
   // Served from https://acatoire.github.io/scryfix/ — a repo subpath, not the domain root.
@@ -45,6 +85,7 @@ export default defineConfig(({ command, mode }) => ({
   base: command === 'build' ? '/scryfix/' : '/',
   plugins: [
     react(),
+    reportSchemaValidator(),
     babel({ presets: [reactCompilerPreset()] }),
     // loadEnv, not process.env: the app reads VITE_CORS_RELAY_URL through import.meta.env, which
     // also takes it from .env files — the CSP must see the same value, or a relay configured in
@@ -55,6 +96,8 @@ export default defineConfig(({ command, mode }) => ({
   ],
   test: {
     environment: 'jsdom',
+    // e2e/ holds Playwright specs (`pnpm run e2e`), which vitest would otherwise pick up by name.
+    exclude: [...configDefaults.exclude, 'e2e/**'],
     setupFiles: ['./src/setupTests.ts'],
     // json-summary feeds the coverage badge generated in .github/workflows/deploy.yml.
     // `all: true` instruments every src file, not just ones a test happens to import — otherwise

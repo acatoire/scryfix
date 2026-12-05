@@ -119,16 +119,17 @@ function WizardSummary({ config, card, answers, skipped, onExit, startedAt, batc
       ...entry,
       report: { ...entry.report, reporter: { github_username: githubUsername } },
     }))
-    for (const entry of entries) {
-      const validation = await validateReport(entry.report)
-      if (!validation.valid) {
-        setSubmitError('This report failed schema validation — that is a bug, not something you can fix here.')
-        setSubmitErrorDetail(validation.errors.join('\n'))
-        setSubmitting(false)
-        return
-      }
-    }
+    // Inside the try: a validator that cannot even run must end in an error message, not in a
+    // "Submitting…" that never comes back.
     try {
+      for (const entry of entries) {
+        const validation = await validateReport(entry.report)
+        if (!validation.valid) {
+          setSubmitError('This report failed schema validation — that is a bug, not something you can fix here.')
+          setSubmitErrorDetail(validation.errors.join('\n'))
+          return
+        }
+      }
       const result = await submitReports({
         auth: getGitHubAuth(),
         upstream: UPSTREAM_REPO,

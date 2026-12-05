@@ -5,18 +5,15 @@ export interface ReportValidationResult {
   errors: string[]
 }
 
-// ajv is only needed once someone actually submits (like jszip in downloadReportZip.ts) — a
-// top-level import added ~37KB gzip to the main bundle for every visitor, most of whom never submit.
+// The validator is generated from schema/report.schema.json when the app is built (the
+// `report-schema-validator` plugin in vite.config.ts) rather than compiled here with ajv: ajv
+// compiles with `new Function`, which the production Content-Security-Policy forbids.
+// Loaded on demand — it is only needed once someone submits or opens a report, and most visitors
+// never do.
 export async function validateReport(report: Report): Promise<ReportValidationResult> {
-  const [{ default: Ajv2020 }, { default: schema }] = await Promise.all([
-    import('ajv/dist/2020'),
-    import('../../schema/report.schema.json'),
-  ])
-  const ajv = new Ajv2020({ allErrors: true })
-  const validate = ajv.compile(schema)
+  const { default: validate } = await import('virtual:report-validator')
 
-  const valid = validate(report)
-  if (valid) return { valid: true, errors: [] }
+  if (validate(report)) return { valid: true, errors: [] }
   const errors = (validate.errors ?? []).map((error) => `${error.instancePath || '(root)'} ${error.message}`)
   return { valid: false, errors }
 }

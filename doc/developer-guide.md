@@ -87,6 +87,9 @@ redeploy. `test.yml` runs on pull requests and on pushes to `main`. `vite.config
 from `/`. One-time repo setting required: Settings → Pages → Source → **GitHub Actions**. Once live, the URL goes in the
 root README's "Website" field.
 
+End-to-end tests: `pnpm run e2e` — Playwright against the production build, with GitHub and Scryfall faked inside
+the tests, so a run creates nothing anywhere. How they work and how to add one: [`e2e-tests.md`](e2e-tests.md).
+
 Build-time env var (optional): `VITE_CORS_RELAY_URL` (the deployed `relay/` Worker) switches the sign-in step from the
 dev PAT form to real Device Flow, and adds the relay origin to the production CSP `connect-src`. Set it in the build's
 environment or in `scryfix/.env.production.local` — both are read the same way. Leave it unset to keep the PAT form. The

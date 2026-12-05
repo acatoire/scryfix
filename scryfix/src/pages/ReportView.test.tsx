@@ -84,6 +84,13 @@ describe('ReportView', () => {
     expect(await screen.findByText(/Incomplete report — missing fix_files/)).toBeInTheDocument()
   })
 
+  it('rejects a file that does not match the report schema instead of crashing', async () => {
+    vi.mocked(getRawJson).mockResolvedValue({ hello: 'not a report' })
+    renderAt('?owner=octocat&repo=scryfix&branch=report-1&path=reports%2Fafc%2F183%2Freport-1.json')
+
+    expect(await screen.findByText('This file is not a valid Scryfix report.')).toBeInTheDocument()
+  })
+
   it('shows an error message when the report fails to load', async () => {
     vi.mocked(getRawJson).mockRejectedValue(new Error('404'))
     renderAt('?owner=octocat&repo=scryfix&branch=report-1&path=reports%2Fafc%2F183%2Freport-1.json')

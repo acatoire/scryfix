@@ -67,6 +67,27 @@ describe('WizardSummary', () => {
     expect(screen.getByText('looks wrong')).toBeInTheDocument()
   })
 
+  it('shows a pasted-link attachment as a link, not as an image', () => {
+    render(
+      <WizardSummary
+        config={missingImageLanguageWizard}
+        card={card}
+        answers={{
+          affected_language: 'fr',
+          fix_files: [fixFileAttachment, { id: 'u1', value: { kind: 'url', url: 'https://example.com/scan.png' } }],
+        }}
+        skipped={{}}
+        onExit={() => {}}
+      />,
+    )
+
+    expect(screen.getByRole('link', { name: 'https://example.com/scan.png' })).toHaveAttribute(
+      'href',
+      'https://example.com/scan.png',
+    )
+    expect(screen.getAllByRole('img').map((img) => img.getAttribute('src'))).toEqual(['blob:fix'])
+  })
+
   it('shows an incomplete banner and per-row tag when a required step was skipped', () => {
     render(
       <WizardSummary

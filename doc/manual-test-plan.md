@@ -72,7 +72,7 @@ _Last change: collector numbers with special characters; clearer Scryfall error 
 
 ## 1b. Known reports and choice of wizard
 
-_Last change: the Mythic Tools link points at the real card search on mythic.tools (PR #7)._
+_Last change: "👍 Still present" on an open report — reaction plus optional comment (PR #8)._
 
 1. For a card with no report: "Checking existing reports…" then "No existing reports for this card."
 2. For a card that has an **open** report PR (use one of the open ones, or one you opened in
@@ -89,6 +89,18 @@ _Last change: the Mythic Tools link points at the real card search on mythic.too
 8. Tick "Also search this card on Mythic Tools": a link "Search {card} on Mythic Tools" appears. It
    opens `mythic.tools/cards/search` in a new tab with the card name already searched. Try a card
    whose name has special characters (Fire // Ice). Unticking removes the link.
+9. On an open report, click "👍 Still present". Not connected: the GitHub connect form shows; once
+   connected, a comment box and "Send confirmation" replace it. "Cancel" closes it again.
+10. Send with an empty comment: the row turns to "thanks for confirming!", and the PR on GitHub has
+    your 👍 reaction and **no** new comment. Do it again on another report with a comment: the PR
+    gets the 👍 and exactly one comment — also when you double-click "Send confirmation" (the button
+    reads "Sending…" and is disabled meanwhile).
+11. With two open reports listed: type a comment under the first, then click "👍 Still present" on
+    the second — its comment box is empty.
+12. Expired token: in dev tools, replace the `scryfix.github.pat` session-storage value with junk,
+    then send a confirmation. You get "GitHub no longer accepts this token…" and the connect form
+    comes back; after connecting again, the comment you typed is still there and sending works.
+13. Merged reports show no "👍 Still present" button.
 
 
 

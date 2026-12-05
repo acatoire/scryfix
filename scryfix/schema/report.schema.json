@@ -57,7 +57,23 @@
       "properties": {
         "is_unlisted": { "type": "boolean" },
         "set_code": { "type": ["string", "null"] },
-        "collector_number_hash": { "type": ["string", "null"] }
+        "collector_number_hash": {
+          "type": ["string", "null"],
+          "description": "Folder key of an unlisted printing: 8 hex digits, a hash of card name, set code, normalized collector number and language (see `unlistedKey()` in src/report/buildReport.ts) — not of the collector number alone, despite the name."
+        }
+      },
+      "if": { "properties": { "is_unlisted": { "const": true } }, "required": ["is_unlisted"] },
+      "then": {
+        "properties": {
+          "set_code": { "type": "string", "pattern": "^[a-z0-9]+$" },
+          "collector_number_hash": { "type": "string", "pattern": "^[0-9a-f]{8}$" }
+        }
+      },
+      "else": {
+        "properties": {
+          "set_code": { "type": "null" },
+          "collector_number_hash": { "type": "null" }
+        }
       }
     },
     "details": {

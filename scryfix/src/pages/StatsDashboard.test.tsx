@@ -7,7 +7,7 @@ import StatsDashboard from './StatsDashboard'
 
 vi.mock('../lib/githubRead', () => ({
   listOpenPullRequests: vi.fn(),
-  findReportJsonPath: vi.fn(),
+  findReportJsonPaths: vi.fn(),
   getRawJson: vi.fn(),
   getStatsHistory: vi.fn(),
   getOpenReportsIndex: vi.fn(),
@@ -16,7 +16,7 @@ vi.mock('../lib/githubRead', () => ({
     `https://raw.githubusercontent.com/${owner}/${repo}/${ref}/${path}`,
 }))
 
-const { findReportJsonPath, getOpenReportsIndex, getRawJson, getStatsHistory, listOpenPullRequests } =
+const { findReportJsonPaths, getOpenReportsIndex, getRawJson, getStatsHistory, listOpenPullRequests } =
   await import('../lib/githubRead')
 
 function makeReport(overrides: Partial<Report> = {}): Report {
@@ -78,7 +78,7 @@ describe('StatsDashboard', () => {
         createdAt: '2026-01-01T00:00:00Z',
       },
     ])
-    vi.mocked(findReportJsonPath).mockResolvedValue('reports/afc/183/report-1.json')
+    vi.mocked(findReportJsonPaths).mockResolvedValue(['reports/afc/183/report-1.json'])
     vi.mocked(getRawJson).mockResolvedValue(makeReport())
 
     render(
@@ -115,7 +115,7 @@ describe('StatsDashboard', () => {
         createdAt: '2026-01-01T00:00:00Z',
       },
     ])
-    vi.mocked(findReportJsonPath).mockResolvedValue('reports/afc/183/report-2.json')
+    vi.mocked(findReportJsonPaths).mockResolvedValue(['reports/afc/183/report-2.json'])
     vi.mocked(getRawJson).mockResolvedValue(makeReport({ incomplete: true, missing: ['fix_files'] }))
 
     render(
@@ -143,8 +143,8 @@ describe('StatsDashboard', () => {
 
   it('leaves out PRs that carry no report.json (code PRs on the app itself)', async () => {
     vi.mocked(listOpenPullRequests).mockResolvedValue([pr(20), pr(21)])
-    vi.mocked(findReportJsonPath).mockImplementation(async (_upstream, number) =>
-      number === 21 ? 'reports/afc/183/report-1.json' : null,
+    vi.mocked(findReportJsonPaths).mockImplementation(async (_upstream, number) =>
+      number === 21 ? ['reports/afc/183/report-1.json'] : [],
     )
     vi.mocked(getRawJson).mockResolvedValue(makeReport())
 
@@ -161,7 +161,7 @@ describe('StatsDashboard', () => {
 
   it('flags a report that does not match the schema as unreadable instead of crashing', async () => {
     vi.mocked(listOpenPullRequests).mockResolvedValue([pr(22)])
-    vi.mocked(findReportJsonPath).mockResolvedValue('reports/afc/183/report-1.json')
+    vi.mocked(findReportJsonPaths).mockResolvedValue(['reports/afc/183/report-1.json'])
     vi.mocked(getRawJson).mockResolvedValue({ hello: 'not a report' })
 
     render(
@@ -177,7 +177,7 @@ describe('StatsDashboard', () => {
 
   it("reads the report from the fork's real repo name, which may differ from upstream's", async () => {
     vi.mocked(listOpenPullRequests).mockResolvedValue([pr(23, { headRepo: 'scryfix-1' })])
-    vi.mocked(findReportJsonPath).mockResolvedValue('reports/afc/183/report-1.json')
+    vi.mocked(findReportJsonPaths).mockResolvedValue(['reports/afc/183/report-1.json'])
     vi.mocked(getRawJson).mockResolvedValue(makeReport())
 
     render(
@@ -211,8 +211,8 @@ describe('StatsDashboard', () => {
     vi.mocked(getOpenReportsIndex).mockResolvedValue({
       generatedAt: '2026-12-05T03:17:00Z',
       pullRequests: [
-        { ...pr(30), reportPath: 'reports/afc/183/report-1.json' },
-        { ...pr(31), reportPath: null },
+        { ...pr(30), reportPath: 'reports/afc/183/report-1.json', reportPaths: ['reports/afc/183/report-1.json'] },
+        { ...pr(31), reportPath: null, reportPaths: [] },
       ],
     })
     vi.mocked(getRawJson).mockResolvedValue(makeReport())
@@ -221,8 +221,30 @@ describe('StatsDashboard', () => {
 
     expect(await screen.findByTitle('Ready for review')).toBeInTheDocument()
     expect(screen.getAllByRole('row')).toHaveLength(2)
-    expect(findReportJsonPath).not.toHaveBeenCalled()
+    expect(findReportJsonPaths).not.toHaveBeenCalled()
     expect(screen.queryByText(/showing the list as of/)).not.toBeInTheDocument()
+  })
+
+  it('shows the first card of a multi-card report and says how many more there are', async () => {
+    vi.mocked(listOpenPullRequests).mockResolvedValue([pr(35), pr(36)])
+    vi.mocked(getOpenReportsIndex).mockResolvedValue({
+      generatedAt: '2026-12-05T03:17:00Z',
+      pullRequests: [
+        {
+          ...pr(35),
+          reportPath: 'reports/afc/183/report-1.json',
+          reportPaths: ['reports/afc/183/report-1.json', 'reports/afc/184/report-2.json', 'reports/afc/185/report-3.json'],
+        },
+      ],
+    })
+    vi.mocked(findReportJsonPaths).mockResolvedValue(['reports/afc/183/report-1.json', 'reports/afc/184/report-2.json'])
+    vi.mocked(getRawJson).mockResolvedValue(makeReport())
+
+    renderDashboard()
+
+    expect(await screen.findByText('+ 2 more cards')).toBeInTheDocument()
+    expect(screen.getByText('+ 1 more card')).toBeInTheDocument()
+    expect(getRawJson).toHaveBeenCalledWith('octocat', 'scryfix', 'branch-35', 'reports/afc/183/report-1.json')
   })
 
   it('asks the API only for PRs the index does not know, or knows under another branch', async () => {
@@ -230,17 +252,17 @@ describe('StatsDashboard', () => {
     vi.mocked(getOpenReportsIndex).mockResolvedValue({
       generatedAt: '2026-12-05T03:17:00Z',
       pullRequests: [
-        { ...pr(40), reportPath: 'reports/afc/183/report-1.json' },
-        { ...pr(41, { headBranch: 'some-other-branch' }), reportPath: 'reports/afc/183/report-1.json' },
+        { ...pr(40), reportPath: 'reports/afc/183/report-1.json', reportPaths: ['reports/afc/183/report-1.json'] },
+        { ...pr(41, { headBranch: 'some-other-branch' }), reportPath: 'reports/afc/183/report-1.json', reportPaths: ['reports/afc/183/report-1.json'] },
       ],
     })
-    vi.mocked(findReportJsonPath).mockResolvedValue('reports/afc/183/report-1.json')
+    vi.mocked(findReportJsonPaths).mockResolvedValue(['reports/afc/183/report-1.json'])
     vi.mocked(getRawJson).mockResolvedValue(makeReport())
 
     renderDashboard()
 
     expect(await screen.findAllByTitle('Ready for review')).toHaveLength(3)
-    expect(vi.mocked(findReportJsonPath).mock.calls.map(([, number]) => number)).toEqual([41, 42])
+    expect(vi.mocked(findReportJsonPaths).mock.calls.map(([, number]) => number)).toEqual([41, 42])
   })
 
   it('falls back to the snapshot index, and says so, when the live list cannot be loaded', async () => {
@@ -248,8 +270,8 @@ describe('StatsDashboard', () => {
     vi.mocked(getOpenReportsIndex).mockResolvedValue({
       generatedAt: '2026-12-05T03:17:00Z',
       pullRequests: [
-        { ...pr(50), reportPath: 'reports/afc/183/report-1.json' },
-        { ...pr(51), reportPath: null },
+        { ...pr(50), reportPath: 'reports/afc/183/report-1.json', reportPaths: ['reports/afc/183/report-1.json'] },
+        { ...pr(51), reportPath: null, reportPaths: [] },
       ],
     })
     vi.mocked(getRawJson).mockResolvedValue(makeReport())
@@ -259,7 +281,7 @@ describe('StatsDashboard', () => {
     expect(await screen.findByTitle('Ready for review')).toBeInTheDocument()
     expect(screen.getAllByRole('row')).toHaveLength(2)
     expect(screen.getByText(/showing the list as of/)).toBeInTheDocument()
-    expect(findReportJsonPath).not.toHaveBeenCalled()
+    expect(findReportJsonPaths).not.toHaveBeenCalled()
   })
 
   it('explains the rate limit when it is hit and there is no index to fall back to', async () => {

@@ -35,6 +35,7 @@ Run from `scryfix`:
 scryfix/                       # repo root
 ├── ai/                         # durable AI-agent memory (decisions, gotchas) — see ai/README.md
 ├── doc/                        # project plan, phase deliverables, this guide
+├── relay/                      # stateless CORS relay (Cloudflare Worker) for GitHub Device Flow — see relay/README.md
 ├── reports/                    # (future) submitted report data lives here once GitHub write flow ships
 └── scryfix/                    # the actual React + Vite app — cd here for everything below
     ├── src/
@@ -85,3 +86,9 @@ changes something under `scryfix/` (or on manual dispatch) — merging a report,
 redeploy. `test.yml` runs on pull requests and on pushes to `main`. `vite.config.ts` sets `base: '/scryfix/'` for production builds only — the dev server still serves
 from `/`. One-time repo setting required: Settings → Pages → Source → **GitHub Actions**. Once live, the URL goes in the
 root README's "Website" field.
+
+Build-time env var (optional): `VITE_CORS_RELAY_URL` (the deployed `relay/` Worker) switches the sign-in step from the
+dev PAT form to real Device Flow, and adds the relay origin to the production CSP `connect-src`. Set it in the build's
+environment or in `scryfix/.env.production.local` — both are read the same way. Leave it unset to keep the PAT form. The
+OAuth App's client id is configured on the relay (`relay/wrangler.toml`), not in the site. Deploying the relay and
+registering the OAuth App are manual steps — see [`relay/README.md`](../relay/README.md).

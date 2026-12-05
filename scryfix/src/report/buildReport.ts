@@ -56,6 +56,29 @@ function buildAttachments(
   return { items, files }
 }
 
+// A collector number is typed by hand for an unlisted printing, and people write the same one many
+// ways: "287", "#287", "0287", "287/350", " 287 ". All of those must give the same folder key, or
+// one printing ends up reported in several folders and the duplicate check sees none of them.
+export function normalizeCollectorNumber(input: string): string {
+  const number = input.trim().toLowerCase().replace(/^#/, '').split('/')[0].replace(/\s+/g, '')
+  return number.replace(/^0+(?=.)/, '')
+}
+
+// Stable short key for an unlisted printing's folder (reports/_unlisted/{set}/{key}) — FNV-1a, sync so
+// buildReport stays pure. Same printing always lands in the same folder, which is what lets the
+// duplicate check spot a repeated report. It hashes name, set, collector number and language (the
+// schema field is called `collector_number_hash` for historical reasons). A collision is harmless:
+// files inside the folder are prefixed with their own report id.
+export function unlistedKey(cardName: string, setCode: string, collectorNumber: string, lang: string): string {
+  let hash = 0x811c9dc5
+  const text = `${cardName.trim()}|${setCode.trim()}|${normalizeCollectorNumber(collectorNumber)}|${lang}`
+  for (const char of text.toLowerCase()) {
+    hash ^= char.codePointAt(0)!
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash.toString(16).padStart(8, '0')
+}
+
 export interface BuildReportInput {
   reportId: string
   createdAt: string
@@ -68,6 +91,20 @@ export interface BuildReportInput {
 export interface BuildReportResult {
   report: Report
   files: { path: string; file: File }[]
+}
+
+function unlistedFor(wizard: WizardConfig, card: ScryfallCard, answers: WizardAnswers): Report['unlisted'] {
+  if (wizard.id !== 'unlisted_printing') {
+    return { is_unlisted: false, set_code: null, collector_number_hash: null }
+  }
+  const setCode = ((answers.set_code as string | undefined) ?? '').trim().toLowerCase()
+  const collectorNumber = ((answers.collector_number as string | undefined) ?? '').trim()
+  const lang = (answers.affected_language as string | undefined) ?? card.lang
+  return {
+    is_unlisted: true,
+    set_code: setCode,
+    collector_number_hash: unlistedKey(card.name, setCode, collectorNumber, lang),
+  }
 }
 
 export function buildReport({
@@ -96,8 +133,11 @@ export function buildReport({
     if (WELL_KNOWN_STEP_IDS.has(step.id)) continue
     // Only select/textarea produce plain serializable values; attachments/urlList steps outside
     // the well-known ids don't exist in any current wizard, so there's nothing to map yet.
-    if (step.kind === 'select' || step.kind === 'textarea') {
-      details[step.id] = answers[step.id] ?? null
+    if (step.kind === 'select' || step.kind === 'textarea' || step.kind === 'text' || step.kind === 'setCode') {
+      const answer = answers[step.id]
+      // Trimmed, and null when blank: `''` and `null` would otherwise both mean "not given",
+      // depending on whether the field was ever touched.
+      details[step.id] = typeof answer === 'string' ? answer.trim() || null : (answer ?? null)
     }
   }
 
@@ -118,11 +158,7 @@ export function buildReport({
       lang: card.lang,
       scryfall_url: card.scryfall_uri,
     },
-    unlisted: {
-      is_unlisted: false,
-      set_code: null,
-      collector_number_hash: null,
-    },
+    unlisted: unlistedFor(wizard, card, answers),
     details,
     description: ((answers.description as string | undefined) ?? '').trim(),
     evidence: evidence.items,

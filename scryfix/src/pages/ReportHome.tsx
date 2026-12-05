@@ -10,6 +10,9 @@ import { getWizard } from '../wizard/wizards'
 function ReportHome() {
   const [card, setCard] = useState<ScryfallCard | null>(null)
   const [wizardId, setWizardId] = useState<string | null>(null)
+  // Whether the current card went through the duplicate check. Every card does, including the later
+  // ones of a multi-card report — their wizard is already chosen, but the known reports are per card.
+  const [checked, setChecked] = useState(false)
   // Multi-card report: earlier cards of the same issue wait here and go out in one PR together
   // with the last card's report (ai/decisions.md).
   const [batch, setBatch] = useState<BatchEntry[]>([])
@@ -22,6 +25,7 @@ function ReportHome() {
 
   function reset() {
     setCard(null)
+    setChecked(false)
     setWizardId(null)
     setBatch([])
     setShared(null)
@@ -32,6 +36,7 @@ function ReportHome() {
     setBatch((prev) => [...prev, entry])
     setShared(sharedAnswers)
     setCard(null)
+    setChecked(false)
   }
 
   const initialAnswers: WizardAnswers | undefined = shared
@@ -41,7 +46,7 @@ function ReportHome() {
   return (
     <section id="center">
       <h1>Scryfix</h1>
-      {card && wizard ? (
+      {card && wizard && checked ? (
         <WizardEngine
           // A fresh engine per card: answers/step state must not leak from the previous card.
           key={card.id + batch.length}
@@ -56,7 +61,12 @@ function ReportHome() {
       ) : card ? (
         <DuplicateCheck
           card={card}
-          onStart={setWizardId}
+          // Later cards of a multi-card report keep the first card's wizard.
+          lockedWizardId={batch.length > 0 ? (wizardId ?? undefined) : undefined}
+          onStart={(id) => {
+            setWizardId(id)
+            setChecked(true)
+          }}
           onCancel={batch.length > 0 ? () => setCard(null) : reset}
         />
       ) : (
@@ -72,7 +82,6 @@ function ReportHome() {
           <CardLookup
             onCardConfirmed={(confirmed) => {
               if (startedAt === null) setStartedAt(Date.now())
-              if (batch.length > 0) setWizardId(batch[0].report.error_type)
               setCard(confirmed)
             }}
           />

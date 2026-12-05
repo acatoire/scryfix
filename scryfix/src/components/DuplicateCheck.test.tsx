@@ -6,6 +6,9 @@ import { makeCard } from '../test-utils/scryfallFixtures'
 const findRelatedReports = vi.fn()
 const confirmOpenReport = vi.fn()
 let token: string | null = null
+const setToken = vi.fn((value: string | null) => {
+  token = value
+})
 
 vi.mock('../lib/duplicates', () => ({
   findRelatedReports: (...args: unknown[]) => findRelatedReports(...args),
@@ -15,7 +18,7 @@ vi.mock('../lib/github', async (importOriginal) => ({
   confirmOpenReport: (...args: unknown[]) => confirmOpenReport(...args),
 }))
 vi.mock('../lib/githubAuth', () => ({
-  getGitHubAuth: () => ({ getToken: () => token, setToken: vi.fn() }),
+  getGitHubAuth: () => ({ getToken: () => token, setToken }),
 }))
 vi.mock('./GitHubConnect', () => ({
   default: ({ onConnected }: { onConnected: (username: string) => void }) => (
@@ -84,16 +87,29 @@ describe('DuplicateCheck', () => {
     expect(onStart).toHaveBeenCalledWith('other')
   })
 
-  it('offers a mythic.tool search for the card', async () => {
+  it('offers a Mythic Tools search for the card', async () => {
     findRelatedReports.mockResolvedValue([])
     render(<DuplicateCheck card={card} onStart={() => {}} onCancel={() => {}} />)
     await screen.findByText('No existing reports for this card.')
 
-    await userEvent.click(screen.getByLabelText('Also search this card on mythic.tool'))
-    expect(screen.getByRole('link', { name: `Search ${card.name} on mythic.tool` })).toHaveAttribute(
+    await userEvent.click(screen.getByLabelText('Also search this card on Mythic Tools'))
+    expect(screen.getByRole('link', { name: `Search ${card.name} on Mythic Tools` })).toHaveAttribute(
       'href',
-      `https://mythic.tool/?q=${encodeURIComponent(card.name)}`,
+      `https://mythic.tools/cards/search?q=${encodeURIComponent(card.name)}`,
     )
+  })
+
+  it('keeps the wizard of a multi-card report instead of offering the choice again', async () => {
+    findRelatedReports.mockResolvedValue([openReport])
+    const onStart = vi.fn()
+    render(<DuplicateCheck card={card} onStart={onStart} onCancel={() => {}} lockedWizardId="other" />)
+
+    // The known reports of this card are still shown.
+    expect(await screen.findByRole('link', { name: '[missing_image_language] X' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('What kind of problem is it?')).not.toBeInTheDocument()
+    expect(screen.getByText('Other data error')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(onStart).toHaveBeenCalledWith('other')
   })
 
   it('calls onCancel from Back', async () => {
@@ -128,6 +144,64 @@ describe('DuplicateCheck', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send confirmation' }))
 
     expect(await screen.findByText(/boom/)).toBeInTheDocument()
+  })
+
+  it('sends the confirmation once, however many times the button is clicked', async () => {
+    token = 'abc'
+    findRelatedReports.mockResolvedValue([openReport])
+    let finish: () => void = () => {}
+    confirmOpenReport.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+    render(<DuplicateCheck card={card} onStart={() => {}} onCancel={() => {}} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: '👍 Still present' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Send confirmation' }))
+    const busy = screen.getByRole('button', { name: 'Sending…' })
+    expect(busy).toBeDisabled()
+    await userEvent.click(busy)
+    finish()
+
+    expect(await screen.findByText(/thanks for confirming/)).toBeInTheDocument()
+    expect(confirmOpenReport).toHaveBeenCalledTimes(1)
+  })
+
+  it('forgets a token GitHub rejects and asks to connect again', async () => {
+    token = 'expired'
+    findRelatedReports.mockResolvedValue([openReport])
+    confirmOpenReport.mockRejectedValueOnce({ status: 401, message: 'Bad credentials' }).mockResolvedValue(undefined)
+    render(<DuplicateCheck card={card} onStart={() => {}} onCancel={() => {}} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: '👍 Still present' }))
+    await userEvent.type(screen.getByLabelText('Add a short comment (optional)'), 'still there')
+    await userEvent.click(screen.getByRole('button', { name: 'Send confirmation' }))
+
+    expect(await screen.findByText(/no longer accepts this token/)).toBeInTheDocument()
+    expect(setToken).toHaveBeenCalledWith(null)
+    await userEvent.click(screen.getByRole('button', { name: 'Fake connect' }))
+    // The comment typed before the failure is still there.
+    expect(screen.getByLabelText('Add a short comment (optional)')).toHaveValue('still there')
+    await userEvent.click(screen.getByRole('button', { name: 'Send confirmation' }))
+    expect(await screen.findByText(/thanks for confirming/)).toBeInTheDocument()
+  })
+
+  it('starts each report with an empty comment and no leftover error, and can be cancelled', async () => {
+    token = 'abc'
+    const other = { ...openReport, title: '[other] Y', url: 'https://gh/pull/8', prNumber: 8 }
+    findRelatedReports.mockResolvedValue([openReport, other])
+    confirmOpenReport.mockRejectedValue(new Error('boom'))
+    render(<DuplicateCheck card={card} onStart={() => {}} onCancel={() => {}} />)
+
+    const [first, second] = await screen.findAllByRole('button', { name: '👍 Still present' })
+    await userEvent.click(first)
+    await userEvent.type(screen.getByLabelText('Add a short comment (optional)'), 'for the first one')
+    await userEvent.click(screen.getByRole('button', { name: 'Send confirmation' }))
+    expect(await screen.findByText(/boom/)).toBeInTheDocument()
+
+    await userEvent.click(second)
+    expect(screen.getByLabelText('Add a short comment (optional)')).toHaveValue('')
+    expect(screen.queryByText(/boom/)).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByLabelText('Add a short comment (optional)')).not.toBeInTheDocument()
   })
 
   it('does not offer a thumbs-up on merged reports', async () => {

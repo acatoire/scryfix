@@ -1,10 +1,18 @@
 // Duplicate/related-report detection (doc/project-plan.md §4.3): shows the full current state of
 // "known issues" on a card — merged reports (repo contents) and open PRs — before a new one is filed.
-// Unauthenticated api.github.com reads, same as githubRead.ts.
+// Unauthenticated reads, so they must stay cheap: the anonymous api.github.com quota is 60 requests
+// an hour per IP, shared with the stats dashboard. Open PRs are therefore read from the same daily
+// index the dashboard uses (githubRead.ts), not searched for.
 
 import { Octokit } from '@octokit/rest'
 import type { GitHubTarget } from './github'
-import { rawFileUrl } from './githubRead'
+import {
+  findReportJsonPaths,
+  getOpenReportsIndex,
+  listOpenPullRequests,
+  rawFileUrl,
+  type OpenPullRequest,
+} from './githubRead'
 
 const octokit = new Octokit()
 
@@ -75,55 +83,80 @@ export async function findMergedUnlistedReports(upstream: GitHubTarget, set: str
   }))
 }
 
-// The search only narrows candidates by text; the PR's own changed files are the source of truth
-// for "does this PR touch this card's report folder".
-export async function findOpenReports(
-  upstream: GitHubTarget,
-  set: string,
-  collectorNumber: string,
-  folderPrefix: string = `reports/${set}/${collectorNumber}/`,
-): Promise<RelatedReport[]> {
-  const { data } = await octokit.search.issuesAndPullRequests({
-    q: `repo:${upstream.owner}/${upstream.repo} type:pr state:open ${set} ${collectorNumber}`,
-    per_page: 10,
-  })
+// Every open PR whose report sits under `folderPrefix`. The report path comes from the snapshot
+// index for PRs it already knows (no API request), and from the PR's changed files for the ones
+// opened since — the same split as the stats dashboard, for the same reason. This replaced a
+// Search API query on the PR text, which cost up to 11 requests per lookup and could not find
+// `_unlisted` reports at all (their title names the sibling printing, not the missing set).
+export async function findOpenReports(upstream: GitHubTarget, folderPrefix: string): Promise<RelatedReport[]> {
+  const index = await getOpenReportsIndex(upstream)
+  let prs: OpenPullRequest[]
+  try {
+    prs = await listOpenPullRequests(upstream)
+  } catch (err) {
+    // Rate-limited or offline: yesterday's list is better than no check at all.
+    if (!index) throw err
+    prs = index.pullRequests
+  }
+
   const matches = await Promise.all(
-    data.items.map(async (item): Promise<RelatedReport | null> => {
-      const { data: files } = await octokit.pulls.listFiles({
-        owner: upstream.owner,
-        repo: upstream.repo,
-        pull_number: item.number,
-        per_page: 100,
-      })
-      if (!files.some((file) => file.filename.startsWith(folderPrefix))) return null
+    prs.map(async (pr): Promise<RelatedReport | null> => {
+      const known = index?.pullRequests.find(
+        (entry) => entry.number === pr.number && entry.headOwner === pr.headOwner && entry.headBranch === pr.headBranch,
+      )
+      // Every report of the PR counts: a multi-card report touches one folder per card.
+      let reportPaths: string[]
+      if (known) {
+        reportPaths = known.reportPaths
+      } else {
+        try {
+          reportPaths = await findReportJsonPaths(upstream, pr.number)
+        } catch {
+          // One PR that can't be inspected must not hide the others.
+          reportPaths = []
+        }
+      }
+      if (!reportPaths.some((path) => path.startsWith(folderPrefix))) return null
       return {
         status: 'open',
-        title: item.title,
-        url: item.html_url,
-        errorType: /^\[([^\]]+)\]/.exec(item.title)?.[1] ?? null,
-        prNumber: item.number,
+        title: pr.title,
+        url: pr.htmlUrl,
+        errorType: /^\[([^\]]+)\]/.exec(pr.title)?.[1] ?? null,
+        prNumber: pr.number,
       }
     }),
   )
   return matches.filter((match): match is RelatedReport => match !== null)
 }
 
-export async function findRelatedReports(
+// Merged and open reports are looked up independently: if one source fails (typically the
+// anonymous rate limit), what the other found is still shown. Only both failing is an error.
+async function combine(
+  open: Promise<RelatedReport[]>,
+  merged: Promise<RelatedReport[]>,
+): Promise<RelatedReport[]> {
+  const [openResult, mergedResult] = await Promise.allSettled([open, merged])
+  if (openResult.status === 'rejected' && mergedResult.status === 'rejected') throw openResult.reason
+  return [
+    ...(openResult.status === 'fulfilled' ? openResult.value : []),
+    ...(mergedResult.status === 'fulfilled' ? mergedResult.value : []),
+  ]
+}
+
+export function findRelatedReports(
   upstream: GitHubTarget,
   set: string,
   collectorNumber: string,
 ): Promise<RelatedReport[]> {
-  const [merged, open] = await Promise.all([
+  return combine(
+    findOpenReports(upstream, `reports/${set}/${collectorNumber}/`),
     findMergedReports(upstream, set, collectorNumber),
-    findOpenReports(upstream, set, collectorNumber),
-  ])
-  return [...open, ...merged]
+  )
 }
 
-export async function findRelatedUnlistedReports(upstream: GitHubTarget, set: string): Promise<RelatedReport[]> {
-  const [merged, open] = await Promise.all([
+export function findRelatedUnlistedReports(upstream: GitHubTarget, set: string): Promise<RelatedReport[]> {
+  return combine(
+    findOpenReports(upstream, `reports/_unlisted/${set}/`),
     findMergedUnlistedReports(upstream, set),
-    findOpenReports(upstream, set, '_unlisted', `reports/_unlisted/${set}/`),
-  ])
-  return [...open, ...merged]
+  )
 }

@@ -224,10 +224,11 @@ _Last change: session restored after a reload, Disconnect button, token hint now
 
 ### Device Flow sign-in (only once the relay is deployed)
 
-_Last change: first version — sign-in by code through the CORS relay (PR #10)._
+_Last change: the relay limits calls per IP address (step 10), and the site's build takes the relay
+address from the repository variable `CORS_RELAY_URL`._
 
 Needs a registered OAuth App, the deployed `relay/` Worker and a build made with
-`VITE_CORS_RELAY_URL` (see `relay/README.md`). Without them the app shows the token form of
+`VITE_CORS_RELAY_URL` (on the live site: the repository variable `CORS_RELAY_URL`, see `relay/README.md`). Without them the app shows the token form of
 steps 1–3 above, and this subsection does not apply.
 
 1. The review screen shows "Sign in with GitHub" instead of the token field. Click it: a code
@@ -248,6 +249,9 @@ steps 1–3 above, and this subsection does not apply.
    a POST to `/login/device/code` without an `Origin` header (403); with the right `Origin` and a
    body `client_id=other&scope=repo` (answers, but GitHub's authorization page for the returned
    code still shows Scryfix's app and public-repository access); a POST to any other path (404).
+10. Relay rate limit, from a terminal: send 40 POSTs to `/login/device/code` with the right `Origin`
+    within a few seconds — the last ones answer 429 (`rate_limited`). A minute later a sign-in on the
+    site works again.
 
 ### Multi-card reports
 

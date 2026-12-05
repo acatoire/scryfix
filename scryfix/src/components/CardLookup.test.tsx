@@ -69,6 +69,21 @@ describe('CardLookup', () => {
     expect(await screen.findByRole('heading', { name: 'Cold-Eyed Selkie' })).toBeInTheDocument()
   })
 
+  it('says so when Scryfall has more matches than the one page shown', async () => {
+    const other = makeCard({ id: 'other', set: 'lea', collector_number: '1' })
+    vi.mocked(searchCards).mockResolvedValue({
+      object: 'list',
+      has_more: true,
+      total_cards: 412,
+      data: [card, other],
+    })
+    render(<CardLookup onCardConfirmed={() => {}} />)
+
+    await submit('forest')
+
+    expect(await screen.findByText(/Showing the first 2 of 412 matching cards/)).toBeInTheDocument()
+  })
+
   it('shows a message when the search matches nothing', async () => {
     vi.mocked(searchCards).mockResolvedValue({ object: 'list', has_more: false, data: [] })
     render(<CardLookup onCardConfirmed={() => {}} />)

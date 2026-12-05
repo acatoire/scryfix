@@ -5,11 +5,13 @@ import { getGitHubAuth } from '../lib/githubAuth'
 import {
   checkSubmissionDelay,
   checkWizardDuration,
+  lastRecordedSubmission,
+  latestDate,
+  recordSubmission,
   submissionTooSoonMessage,
   wizardTooFastMessage,
 } from '../lib/antiSpam'
-import { UPSTREAM_REPO, describeGitHubError, submitReports } from '../lib/github'
-import { getLastPullRequestDate } from '../lib/githubRead'
+import { UPSTREAM_REPO, describeGitHubError, getLastReportDate, submitReports } from '../lib/github'
 import type { ScryfallCard } from '../lib/scryfall'
 import { buildReport } from '../report/buildReport'
 import { downloadReportZip } from '../report/downloadReportZip'
@@ -35,19 +37,13 @@ interface WizardSummaryProps {
   answers: WizardAnswers
   skipped: Record<string, boolean>
   onExit: () => void
-  // Anti-spam (doc/project-plan.md §4.2): the wizard must have been open for a minimum time.
-  startedAt?: number
+  // Anti-spam (doc/project-plan.md §4.2): when the wizard was opened (ms epoch) — it must have been
+  // open for a minimum time. Required on purpose: a default would silently switch the gate off for
+  // any caller that forgot it.
+  startedAt: number
   // Reports already queued for the same PR (multi-card report), submitted together with this one.
   batch?: BatchEntry[]
   onAddCard?: (entry: BatchEntry, shared: SharedAnswers) => void
-}
-
-function attachmentUrl(attachment: Attachment): string {
-  return attachment.value.kind === 'file' ? attachment.value.previewUrl : attachment.value.url
-}
-
-function attachmentLabel(attachment: Attachment): string {
-  return attachment.value.kind === 'file' ? attachment.value.file.name : attachment.value.url
 }
 
 function formatValue(step: WizardConfig['steps'][number], value: WizardAnswers[string] | undefined) {
@@ -63,16 +59,7 @@ function formatValue(step: WizardConfig['steps'][number], value: WizardAnswers[s
   return urls.length > 0 ? urls.join(', ') : '—'
 }
 
-function WizardSummary({
-  config,
-  card,
-  answers,
-  skipped,
-  onExit,
-  startedAt = 0,
-  batch = [],
-  onAddCard,
-}: WizardSummaryProps) {
+function WizardSummary({ config, card, answers, skipped, onExit, startedAt, batch = [], onAddCard }: WizardSummaryProps) {
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const [githubUsername, setGithubUsername] = useState<string | null>(null)
@@ -80,8 +67,6 @@ function WizardSummary({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitErrorDetail, setSubmitErrorDetail] = useState<string | null>(null)
   const [prUrl, setPrUrl] = useState<string | null>(null)
-  const missingSteps = config.steps.filter((step) => skipped[step.id])
-  const isIncomplete = missingSteps.length > 0
 
   const [reportId] = useState(() => crypto.randomUUID())
   const [createdAt] = useState(() => new Date().toISOString())
@@ -89,6 +74,9 @@ function WizardSummary({
     () => buildReport({ reportId, createdAt, card, wizard: config, answers, skipped }),
     [reportId, createdAt, card, config, answers, skipped],
   )
+  // Read off the report itself, so this screen can never disagree with what gets submitted.
+  const missingSteps = config.steps.filter((step) => report.missing.includes(step.id))
+  const isIncomplete = report.incomplete
 
   async function handleDownload() {
     setDownloadError(null)
@@ -109,17 +97,23 @@ function WizardSummary({
       setSubmitting(false)
       return
     }
-    try {
-      const lastPr = githubUsername ? await getLastPullRequestDate(UPSTREAM_REPO, githubUsername) : null
-      const tooSoon = checkSubmissionDelay(lastPr)
+    if (githubUsername) {
+      // Two sources, the later one wins: what this browser remembers submitting, and what GitHub
+      // lists. If the GitHub lookup fails the local record still applies — and if there is none
+      // either, the submission goes through: this is a soft, client-side gate, not worth blocking
+      // a legitimate report over a failed request.
+      let lastOnGitHub: string | null = null
+      try {
+        lastOnGitHub = await getLastReportDate(getGitHubAuth(), UPSTREAM_REPO, githubUsername)
+      } catch {
+        // Fall through with the local record only.
+      }
+      const tooSoon = checkSubmissionDelay(latestDate(lastOnGitHub, lastRecordedSubmission(githubUsername)))
       if (!tooSoon.ok) {
         setSubmitError(submissionTooSoonMessage(tooSoon.remainingMs))
         setSubmitting(false)
         return
       }
-    } catch {
-      // Search API unavailable/rate-limited: the gate is a soft, client-side check anyway — don't
-      // block a legitimate submission on a failed lookup.
     }
     const entries: BatchEntry[] = [...batch, { report, files }].map((entry) => ({
       ...entry,
@@ -140,6 +134,7 @@ function WizardSummary({
         upstream: UPSTREAM_REPO,
         reports: entries,
       })
+      if (githubUsername) recordSubmission(githubUsername)
       setPrUrl(result.prUrl)
     } catch (err) {
       const info = describeGitHubError(err)
@@ -199,19 +194,38 @@ function WizardSummary({
                 {attachments ? (
                   attachments.length > 0 ? (
                     <div className="wizard-summary-thumbs">
-                      {attachments.map((attachment) => (
-                        <button
-                          key={attachment.id}
-                          type="button"
-                          className="wizard-summary-thumb"
-                          title={attachmentLabel(attachment)}
-                          onClick={() => setLightboxUrl(attachmentUrl(attachment))}
-                        >
-                          <img src={attachmentUrl(attachment)} alt={attachmentLabel(attachment)} />
-                        </button>
-                      ))}
+                      {attachments.map((attachment) => {
+                        // A pasted link is shown as a link, never as an <img>: it can point at any
+                        // host (or at a non-image page), and the production CSP's img-src only
+                        // allows Scryfall and raw.githubusercontent.com — it would render broken.
+                        if (attachment.value.kind === 'url') {
+                          return (
+                            <a
+                              key={attachment.id}
+                              className="wizard-summary-link"
+                              href={attachment.value.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {attachment.value.url}
+                            </a>
+                          )
+                        }
+                        const { previewUrl, file } = attachment.value
+                        return (
+                          <button
+                            key={attachment.id}
+                            type="button"
+                            className="wizard-summary-thumb"
+                            title={file.name}
+                            onClick={() => setLightboxUrl(previewUrl)}
+                          >
+                            <img src={previewUrl} alt={file.name} />
+                          </button>
+                        )
+                      })}
                     </div>
-                  ) : skipped[step.id] ? (
+                  ) : report.missing.includes(step.id) ? (
                     <span className="wizard-incomplete-tag">Not provided — marked incomplete</span>
                   ) : (
                     '—'
@@ -237,7 +251,20 @@ function WizardSummary({
           Submitted! <a href={prUrl} target="_blank" rel="noreferrer">View the pull request</a>.
         </p>
       ) : githubUsername ? (
-        <p className="github-connect-hint">Connected as {githubUsername}.</p>
+        <p className="github-connect-hint">
+          Connected as {githubUsername}.{' '}
+          <button
+            type="button"
+            className="wizard-link-button"
+            disabled={submitting}
+            onClick={() => {
+              getGitHubAuth().setToken(null)
+              setGithubUsername(null)
+            }}
+          >
+            Disconnect
+          </button>
+        </p>
       ) : (
         <GitHubConnect onConnected={setGithubUsername} />
       )}
@@ -245,10 +272,13 @@ function WizardSummary({
       {submitError && (
         <div className="wizard-error">
           <p>{submitError}</p>
-          <details className="wizard-summary-json">
-            <summary>Error details</summary>
-            <pre>{submitErrorDetail}</pre>
-          </details>
+          {/* A "please wait" from the anti-spam gates has no technical detail to show. */}
+          {submitErrorDetail && (
+            <details className="wizard-summary-json">
+              <summary>Error details</summary>
+              <pre>{submitErrorDetail}</pre>
+            </details>
+          )}
         </div>
       )}
 

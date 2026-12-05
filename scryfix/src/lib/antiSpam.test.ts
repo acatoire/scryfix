@@ -5,6 +5,9 @@ import {
   checkSubmissionDelay,
   checkWizardDuration,
   formatWait,
+  lastRecordedSubmission,
+  latestDate,
+  recordSubmission,
   submissionTooSoonMessage,
   wizardTooFastMessage,
 } from './antiSpam'
@@ -35,6 +38,33 @@ describe('checkSubmissionDelay', () => {
   it('passes once the interval has elapsed', () => {
     const now = Date.parse('2026-01-01T00:10:00Z')
     expect(checkSubmissionDelay('2026-01-01T00:00:00Z', now).ok).toBe(true)
+  })
+})
+
+describe('clock skew', () => {
+  it('never asks to wait longer than the interval, even if this clock is far behind GitHub', () => {
+    const now = Date.parse('2026-01-01T00:00:00Z')
+    const result = checkSubmissionDelay('2026-01-01T01:00:00Z', now)
+    expect(result).toEqual({ ok: false, remainingMs: MIN_SUBMISSION_INTERVAL_MS })
+  })
+
+  it('does not block on an unparseable date', () => {
+    expect(checkSubmissionDelay('not a date').ok).toBe(true)
+  })
+})
+
+describe('local submission record', () => {
+  it('remembers the last submission per account, case-insensitively', () => {
+    localStorage.clear()
+    expect(lastRecordedSubmission('Octocat')).toBeNull()
+    recordSubmission('Octocat', Date.parse('2026-01-01T00:00:00Z'))
+    expect(lastRecordedSubmission('octocat')).toBe('2026-01-01T00:00:00.000Z')
+    expect(lastRecordedSubmission('someone-else')).toBeNull()
+  })
+
+  it('picks the later of several dates', () => {
+    expect(latestDate(null, '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z', 'junk')).toBe('2026-01-02T00:00:00Z')
+    expect(latestDate(null, null)).toBeNull()
   })
 })
 

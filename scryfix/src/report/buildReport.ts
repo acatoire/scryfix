@@ -1,5 +1,7 @@
 import type { ScryfallCard } from '../lib/scryfall'
 import type { Attachment, WizardAnswers, WizardConfig } from '../wizard/types'
+import { isStepMissing } from '../wizard/validation'
+import { FORMAT_EXTENSIONS, type ImageFormat } from './attachmentRules'
 import type { Report, ReportAttachmentItem } from './types'
 
 // Steps whose ids map onto fixed report fields (doc/project-plan.md §5.1/§6) rather than the
@@ -14,9 +16,13 @@ const MIME_EXTENSIONS: Record<string, string> = {
   'image/avif': '.avif',
 }
 
-function extensionFor(file: File): string {
+// The sniffed format wins when there is one. The name/mime fallback only serves attachments built
+// without going through the wizard's upload check, and is lower-cased so `.JPG` and `.jpg` can't
+// both exist.
+function extensionFor(file: File, format?: ImageFormat): string {
+  if (format) return FORMAT_EXTENSIONS[format]
   const match = /\.[a-z0-9]+$/i.exec(file.name)
-  return match ? match[0] : MIME_EXTENSIONS[file.type] ?? '.png'
+  return match ? match[0].toLowerCase() : MIME_EXTENSIONS[file.type] ?? '.png'
 }
 
 function hostnameOf(url: string): string {
@@ -43,19 +49,30 @@ function buildAttachments(
     if (attachment.value.kind === 'url') {
       return { type: 'url', value: attachment.value.url }
     }
-    const path = `${reportId}_${prefix}_${index + 1}${extensionFor(attachment.value.file)}`
+    const path = `${reportId}_${prefix}_${index + 1}${extensionFor(attachment.value.file, attachment.value.format)}`
     files.push({ path, file: attachment.value.file })
     return purpose ? { type: 'image', path, purpose } : { type: 'image', path }
   })
   return { items, files }
 }
 
+// A collector number is typed by hand for an unlisted printing, and people write the same one many
+// ways: "287", "#287", "0287", "287/350", " 287 ". All of those must give the same folder key, or
+// one printing ends up reported in several folders and the duplicate check sees none of them.
+export function normalizeCollectorNumber(input: string): string {
+  const number = input.trim().toLowerCase().replace(/^#/, '').split('/')[0].replace(/\s+/g, '')
+  return number.replace(/^0+(?=.)/, '')
+}
+
 // Stable short key for an unlisted printing's folder (reports/_unlisted/{set}/{key}) — FNV-1a, sync so
-// buildReport stays pure. Same inputs always land in the same folder, which is what lets the
-// duplicate check spot a repeated report.
+// buildReport stays pure. Same printing always lands in the same folder, which is what lets the
+// duplicate check spot a repeated report. It hashes name, set, collector number and language (the
+// schema field is called `collector_number_hash` for historical reasons). A collision is harmless:
+// files inside the folder are prefixed with their own report id.
 export function unlistedKey(cardName: string, setCode: string, collectorNumber: string, lang: string): string {
   let hash = 0x811c9dc5
-  for (const char of `${cardName}|${setCode}|${collectorNumber}|${lang}`.toLowerCase()) {
+  const text = `${cardName.trim()}|${setCode.trim()}|${normalizeCollectorNumber(collectorNumber)}|${lang}`
+  for (const char of text.toLowerCase()) {
     hash ^= char.codePointAt(0)!
     hash = Math.imul(hash, 0x01000193) >>> 0
   }
@@ -117,11 +134,16 @@ export function buildReport({
     // Only select/textarea produce plain serializable values; attachments/urlList steps outside
     // the well-known ids don't exist in any current wizard, so there's nothing to map yet.
     if (step.kind === 'select' || step.kind === 'textarea' || step.kind === 'text' || step.kind === 'setCode') {
-      details[step.id] = answers[step.id] ?? null
+      const answer = answers[step.id]
+      // Trimmed, and null when blank: `''` and `null` would otherwise both mean "not given",
+      // depending on whether the field was ever touched.
+      details[step.id] = typeof answer === 'string' ? answer.trim() || null : (answer ?? null)
     }
   }
 
-  const missing = wizard.steps.filter((step) => skipped[step.id]).map((step) => step.id)
+  const missing = wizard.steps
+    .filter((step) => isStepMissing(step, answers[step.id], skipped[step.id]))
+    .map((step) => step.id)
 
   const report: Report = {
     schema_version: '1.0',

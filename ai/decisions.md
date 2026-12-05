@@ -2,6 +2,21 @@
 
 Chronological, most-recent first. Each entry: what was decided/found, why, and where it's implemented.
 
+## Dashboard: report paths come from a daily index, the live API is only for what's new
+
+`/stats` is anonymous, and anonymous `api.github.com` is 60 requests an hour per IP. Listing PRs is one
+request, but finding each PR's `report.json` was one `pulls.listFiles` per open PR — 10 open PRs meant
+5 page loads an hour. `stats-snapshot.yml` now also writes `stats/open-reports.json` (every open PR,
+its head, and its report path or `null` for a code PR), fetched from `raw.githubusercontent.com`,
+which that quota doesn't cover. `StatsDashboard.loadRows()` still asks the API for the live PR list
+(one request, so a report opened a minute ago shows up) and takes the path from the index when the
+entry matches on number **and** head; only PRs opened since the last snapshot cost a `listFiles`.
+When the live list fails and an index exists, the index is the list, with a notice giving its date.
+Rejected: refreshing the index on `pull_request` events — a fork PR's token can't push to `main`, and
+`pull_request_target` isn't worth it for freshness the live list already gives. The index is built
+with `gh pr list --json … | jq`; titles and file names are contributor-controlled, so they must stay
+inside jq and never be interpolated into the shell.
+
 ## A report is one commit, built before its branch exists
 
 `submitReport()` used the Contents API (`createOrUpdateFileContents`), which makes one commit per

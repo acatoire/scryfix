@@ -43,11 +43,37 @@ jobs:
              stats/history.json > stats/history.json.tmp
           mv stats/history.json.tmp stats/history.json
 
+      # Index of every open PR and the report.json it carries, read by the stats dashboard so it
+      # doesn't spend one anonymous API request per PR (60/hour per visitor IP). PR titles and file
+      # names are contributor-controlled: they only ever pass through jq, never through the shell.
+      - name: Write stats/open-reports.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr list --repo "$REPO" --state open --limit 1000 \
+            --json number,title,url,headRefName,headRepository,headRepositoryOwner,author,createdAt,files \
+            | jq '{
+                generated_at: (now | todate),
+                pull_requests: ([.[] | {
+                  number,
+                  title,
+                  html_url: .url,
+                  head_owner: (.headRepositoryOwner.login // null),
+                  head_repo: (.headRepository.name // null),
+                  head_branch: .headRefName,
+                  author: (.author.login // null),
+                  created_at: .createdAt,
+                  report_path: ([.files[]?.path | select(startswith("reports/") and endswith(".json"))] | first // null)
+                }] | sort_by(.number))
+              }' > stats/open-reports.json.tmp
+          mv stats/open-reports.json.tmp stats/open-reports.json
+
       - name: Commit and push if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add stats/history.json
+          git add stats/history.json stats/open-reports.json
           if git diff --cached --quiet; then
             echo "No changes to commit"
             exit 0

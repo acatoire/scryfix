@@ -15,8 +15,15 @@ vi.mock('@octokit/rest', () => ({
 
 const originalFetch = global.fetch
 
-const { findReportJsonPath, getRawJson, getStatsHistory, listOpenPullRequests, rawFileUrl } =
-  await import('./githubRead')
+const {
+  findReportJsonPath,
+  getOpenReportsIndex,
+  getRawJson,
+  getStatsHistory,
+  isRateLimitError,
+  listOpenPullRequests,
+  rawFileUrl,
+} = await import('./githubRead')
 
 const upstream = { owner: 'acatoire', repo: 'scryfix' }
 
@@ -140,6 +147,88 @@ describe('githubRead', () => {
     it('returns an empty array when the history file does not exist yet', async () => {
       global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 404 })
       expect(await getStatsHistory(upstream)).toEqual([])
+    })
+  })
+
+  describe('getOpenReportsIndex', () => {
+    const entry = {
+      number: 12,
+      title: '[missing_image_language] Cold-Eyed Selkie (AFC #183)',
+      html_url: 'https://github.com/acatoire/scryfix/pull/12',
+      head_owner: 'octocat',
+      head_repo: 'scryfix-1',
+      head_branch: 'report-1',
+      author: 'octocat',
+      created_at: '2026-01-01T00:00:00Z',
+      report_path: 'reports/afc/183/report-1.json',
+    }
+
+    it('reads stats/open-reports.json off main and maps its entries', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ generated_at: '2026-12-05T03:17:00Z', pull_requests: [entry] }),
+      })
+      const index = await getOpenReportsIndex(upstream)
+      expect(global.fetch).toHaveBeenCalledWith(
+        'https://raw.githubusercontent.com/acatoire/scryfix/main/stats/open-reports.json',
+      )
+      expect(index).toEqual({
+        generatedAt: '2026-12-05T03:17:00Z',
+        pullRequests: [
+          {
+            number: 12,
+            title: '[missing_image_language] Cold-Eyed Selkie (AFC #183)',
+            htmlUrl: 'https://github.com/acatoire/scryfix/pull/12',
+            headOwner: 'octocat',
+            headRepo: 'scryfix-1',
+            headBranch: 'report-1',
+            author: 'octocat',
+            createdAt: '2026-01-01T00:00:00Z',
+            reportPath: 'reports/afc/183/report-1.json',
+          },
+        ],
+      })
+    })
+
+    it('drops entries that are malformed or whose fork is gone', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          generated_at: '2026-12-05T03:17:00Z',
+          pull_requests: [
+            { ...entry, number: 1, report_path: null },
+            { ...entry, number: 2, head_owner: null, head_repo: null },
+            { ...entry, number: 'three' },
+            'nonsense',
+          ],
+        }),
+      })
+      const index = await getOpenReportsIndex(upstream)
+      expect(index?.pullRequests.map((pr) => [pr.number, pr.reportPath])).toEqual([[1, null]])
+    })
+
+    it('returns null when the file is missing or not an index', async () => {
+      global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 404 })
+      expect(await getOpenReportsIndex(upstream)).toBeNull()
+      global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [] })
+      expect(await getOpenReportsIndex(upstream)).toBeNull()
+    })
+  })
+
+  describe('isRateLimitError', () => {
+    it('recognises primary and secondary rate-limit responses', () => {
+      expect(isRateLimitError({ status: 429, message: 'Too Many Requests' })).toBe(true)
+      expect(isRateLimitError({ status: 403, message: 'API rate limit exceeded for 1.2.3.4.' })).toBe(true)
+      expect(
+        isRateLimitError({ status: 403, message: 'Forbidden', response: { headers: { 'x-ratelimit-remaining': '0' } } }),
+      ).toBe(true)
+    })
+
+    it('does not mistake other failures for a rate limit', () => {
+      expect(isRateLimitError({ status: 403, message: 'Resource not accessible' })).toBe(false)
+      expect(isRateLimitError({ status: 404, message: 'Not Found' })).toBe(false)
+      expect(isRateLimitError(new Error('network down'))).toBe(false)
+      expect(isRateLimitError(null)).toBe(false)
     })
   })
 })

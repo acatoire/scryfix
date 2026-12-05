@@ -2,6 +2,16 @@
 
 Chronological, most-recent first. Each entry: what was decided/found, why, and where it's implemented.
 
+## The PAT stand-in needs a *classic* token (`public_repo`)
+
+Per GitHub's docs (checked 2026-12-05), only classic personal access tokens have write access to
+public repositories the user doesn't own and isn't a member of; a fine-grained token is scoped to
+repositories of its resource owner. An outside contributor therefore can't open a report PR with a
+fine-grained token — it only ever worked for the repo owner. `GitHubConnect`'s hint says so. The
+stored token is also verified on mount (the username lives in React state and was lost on reload,
+which made keeping the token in sessionStorage pointless), and `WizardSummary` has a Disconnect
+button that clears it. All of this goes away with Device Flow (PR #10 rewrites `GitHubConnect`).
+
 ## Scryfall `cn:` must be quoted; error pages aren't JSON
 
 Checked against the live API (2026-12-05): `set:10e cn:2★` matches **nothing**, `set:10e cn:"2★"`
@@ -38,7 +48,8 @@ the branch either doesn't exist or holds the complete report, and a retry never 
 up. This replaces the "reset the branch to the base sha" step described in the retry entry below; the
 422 handling is still there, it just moves the branch onto the new commit instead. Blobs are created
 one at a time on purpose: GitHub's secondary rate limit penalises concurrent content-creating calls.
-A fine-grained PAT needs nothing new — "Contents: write" covers blobs, trees, commits and refs.
+No new token permission is involved: whatever could write through the Contents API can write
+blobs, trees, commits and refs.
 
 ## Uploads are judged by their content, not their name — and named after it
 

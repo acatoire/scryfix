@@ -175,7 +175,20 @@ function WizardSummary({ config, card, answers, skipped, onExit }: WizardSummary
           Submitted! <a href={prUrl} target="_blank" rel="noreferrer">View the pull request</a>.
         </p>
       ) : githubUsername ? (
-        <p className="github-connect-hint">Connected as {githubUsername}.</p>
+        <p className="github-connect-hint">
+          Connected as {githubUsername}.{' '}
+          <button
+            type="button"
+            className="wizard-link-button"
+            disabled={submitting}
+            onClick={() => {
+              getGitHubAuth().setToken(null)
+              setGithubUsername(null)
+            }}
+          >
+            Disconnect
+          </button>
+        </p>
       ) : (
         <GitHubConnect onConnected={setGithubUsername} />
       )}

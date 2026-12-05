@@ -18,8 +18,10 @@ vi.mock('../lib/github', async (importOriginal) => ({
   submitReport: vi.fn(),
 }))
 
+const { mockSetToken } = vi.hoisted(() => ({ mockSetToken: vi.fn() }))
+
 vi.mock('../lib/githubAuth', () => ({
-  getGitHubAuth: () => ({ getToken: () => null, setToken: vi.fn() }),
+  getGitHubAuth: () => ({ getToken: () => null, setToken: mockSetToken }),
 }))
 
 vi.mock('../report/validateReport', () => ({
@@ -202,6 +204,26 @@ describe('WizardSummary', () => {
       'href',
       'https://github.com/acatoire/scryfix-reports/pull/1',
     )
+  })
+
+  it('lets the user disconnect, which forgets the token and brings the connect form back', async () => {
+    render(
+      <WizardSummary
+        config={missingImageLanguageWizard}
+        card={card}
+        answers={{ affected_language: 'fr' }}
+        skipped={{}}
+        onExit={() => {}}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Fake connect' }))
+    expect(screen.getByText(/Connected as octocat/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
+
+    expect(mockSetToken).toHaveBeenCalledWith(null)
+    expect(screen.getByRole('button', { name: 'Fake connect' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Submit as GitHub PR' })).not.toBeInTheDocument()
   })
 
   it('blocks submission and never calls submitReport when schema validation fails', async () => {

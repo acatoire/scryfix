@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ACCEPTED_FORMATS_LABEL, MAX_ATTACHMENT_BYTES, formatBytes, inspectAttachmentFile } from '../../report/attachmentRules'
 import type { Attachment, WizardStepDef } from '../types'
 
 interface AttachmentsStepProps {
@@ -9,14 +10,26 @@ interface AttachmentsStepProps {
 
 function AttachmentsStep({ step, value = [], onChange }: AttachmentsStepProps) {
   const [urlDraft, setUrlDraft] = useState('')
+  const [rejected, setRejected] = useState<string[]>([])
 
-  function addFiles(files: FileList | null) {
-    if (!files) return
-    const added: Attachment[] = Array.from(files).map((file) => ({
-      id: crypto.randomUUID(),
-      value: { kind: 'file', file, previewUrl: URL.createObjectURL(file) },
-    }))
-    onChange([...value, ...added])
+  // `accept="image/*"` on the input is only a hint to the file picker — every file is checked
+  // here (size, and that its content really is an image) before it can reach the report.
+  async function addFiles(files: File[]) {
+    const added: Attachment[] = []
+    const problems: string[] = []
+    for (const file of files) {
+      const inspection = await inspectAttachmentFile(file)
+      if (inspection.ok) {
+        added.push({
+          id: crypto.randomUUID(),
+          value: { kind: 'file', file, previewUrl: URL.createObjectURL(file), format: inspection.format },
+        })
+      } else {
+        problems.push(`${file.name} ${inspection.reason}`)
+      }
+    }
+    setRejected(problems)
+    if (added.length > 0) onChange([...value, ...added])
   }
 
   function addUrl() {
@@ -69,8 +82,10 @@ function AttachmentsStep({ step, value = [], onChange }: AttachmentsStepProps) {
             accept="image/*"
             multiple
             onChange={(event) => {
-              addFiles(event.target.files)
+              // Copied out before the input is cleared: `files` is a live list that empties with it.
+              const files = Array.from(event.target.files ?? [])
               event.target.value = ''
+              void addFiles(files)
             }}
           />
         </label>
@@ -85,6 +100,16 @@ function AttachmentsStep({ step, value = [], onChange }: AttachmentsStepProps) {
           Add link
         </button>
       </div>
+      <p className="wizard-attachment-hint">
+        {ACCEPTED_FORMATS_LABEL}, up to {formatBytes(MAX_ATTACHMENT_BYTES)} each.
+      </p>
+      {rejected.length > 0 && (
+        <ul className="wizard-error wizard-attachment-rejected" role="alert">
+          {rejected.map((problem) => (
+            <li key={problem}>{problem}</li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

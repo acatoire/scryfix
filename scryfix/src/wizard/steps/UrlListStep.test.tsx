@@ -34,6 +34,35 @@ describe('UrlListStep', () => {
     expect(input).toHaveValue('')
   })
 
+  it('refuses text that is not an http(s) link, says why, and keeps the draft', async () => {
+    const onChange = vi.fn()
+    render(<UrlListStep step={step} value={[]} onChange={onChange} />)
+
+    const input = screen.getByPlaceholderText('https://…')
+    await userEvent.type(input, 'see the forum')
+    await userEvent.click(screen.getByRole('button', { name: 'Add link' }))
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('starting with https://')
+    expect(input).toHaveValue('see the forum')
+
+    await userEvent.type(input, 'x')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('adds on Enter, and ignores a link that is already listed', async () => {
+    const onChange = vi.fn()
+    render(<UrlListStep step={step} value={['https://a.example.com']} onChange={onChange} />)
+
+    const input = screen.getByPlaceholderText('https://…')
+    await userEvent.type(input, 'https://a.example.com{Enter}')
+    expect(onChange).not.toHaveBeenCalled()
+    expect(input).toHaveValue('')
+
+    await userEvent.type(input, 'https://b.example.com{Enter}')
+    expect(onChange).toHaveBeenCalledWith(['https://a.example.com', 'https://b.example.com'])
+  })
+
   it('does not add an empty/blank url', async () => {
     const onChange = vi.fn()
     render(<UrlListStep step={step} value={[]} onChange={onChange} />)

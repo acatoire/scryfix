@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { WizardStepDef } from '../types'
+import { INVALID_URL_MESSAGE, parseHttpUrl } from '../url'
 
 interface UrlListStepProps {
   step: WizardStepDef & { kind: 'urlList' }
@@ -9,12 +10,19 @@ interface UrlListStepProps {
 
 function UrlListStep({ step, value = [], onChange }: UrlListStepProps) {
   const [draft, setDraft] = useState('')
+  const [error, setError] = useState<string | null>(null)
 
   function addUrl() {
-    const url = draft.trim()
-    if (!url) return
-    onChange([...value, url])
+    if (!draft.trim()) return
+    const url = parseHttpUrl(draft)
+    if (!url) {
+      setError(INVALID_URL_MESSAGE)
+      return
+    }
+    // The same link twice adds nothing — drop it quietly rather than list it again.
+    if (!value.includes(url)) onChange([...value, url])
     setDraft('')
+    setError(null)
   }
 
   return (
@@ -38,13 +46,27 @@ function UrlListStep({ step, value = [], onChange }: UrlListStepProps) {
         <input
           type="url"
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value)
+            setError(null)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              addUrl()
+            }
+          }}
           placeholder="https://…"
         />
         <button type="button" onClick={addUrl}>
           Add link
         </button>
       </div>
+      {error && (
+        <p className="wizard-error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

@@ -26,6 +26,10 @@
   color: var(--accent);
 }
 
+.stats-pr-status-unreadable {
+  color: var(--accent);
+}
+
 .stats-pr-status-ready {
   color: var(--text-h);
 }
@@ -40,4 +44,9 @@
     text-decoration: none;
     line-height: 1;
   }
+}
+
+.stats-stale-notice {
+  font-size: 0.9em;
+  opacity: 0.8;
 }

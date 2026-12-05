@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { findRelatedUnlistedReports, type RelatedReport } from '../../lib/duplicates'
 import { UPSTREAM_REPO } from '../../lib/github'
-import { getSet } from '../../lib/scryfall'
+import { ScryfallApiError, getSet } from '../../lib/scryfall'
 import type { WizardStepDef } from '../types'
 
 interface SetCodeStepProps {
@@ -25,17 +25,33 @@ function SetCodeStep({ step, value, onChange }: SetCodeStepProps) {
     value ? { kind: 'ok', name: value.toUpperCase(), related: [] } : { kind: 'idle' },
   )
 
+  // Bumped on every edit: a slow answer for a code the user has since changed must not be applied
+  // to the new text.
+  const editCount = useRef(0)
+
   async function verify() {
     const code = input.trim().toLowerCase()
     if (!code || status.kind === 'checking') return
+    const startedAt = editCount.current
     setStatus({ kind: 'checking' })
     try {
       const set = await getSet(code)
       const related = await findRelatedUnlistedReports(UPSTREAM_REPO, set.code).catch(() => [])
+      if (editCount.current !== startedAt) return
       setStatus({ kind: 'ok', name: set.name, related })
       onChange(set.code)
-    } catch {
-      setStatus({ kind: 'error', message: `Scryfall has no set with code "${code}".` })
+    } catch (err) {
+      if (editCount.current !== startedAt) return
+      // Only a 404 means "no such set" — a rate limit or a network failure says nothing about it.
+      const unknownSet = err instanceof ScryfallApiError && err.status === 404
+      setStatus({
+        kind: 'error',
+        message: unknownSet
+          ? `Scryfall has no set with code "${code}".`
+          : err instanceof ScryfallApiError
+            ? err.message
+            : 'Could not reach Scryfall to check this set code. Please try again.',
+      })
       onChange('')
     }
   }
@@ -49,6 +65,7 @@ function SetCodeStep({ step, value, onChange }: SetCodeStepProps) {
           value={input}
           onChange={(event) => {
             setInput(event.target.value)
+            editCount.current += 1
             setStatus({ kind: 'idle' })
             onChange('')
           }}

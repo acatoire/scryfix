@@ -26,6 +26,10 @@
   color: var(--accent);
 }
 
+.stats-pr-status-unreadable {
+  color: var(--accent);
+}
+
 .stats-pr-status-ready {
   color: var(--text-h);
 }

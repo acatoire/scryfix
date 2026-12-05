@@ -11,6 +11,7 @@ const mockOctokit = {
   git: {
     getRef: vi.fn(),
     createRef: vi.fn(),
+    updateRef: vi.fn(),
   },
   pulls: {
     create: vi.fn(),
@@ -113,6 +114,37 @@ describe('submitReport', () => {
       body: expect.stringContaining('Missing french image'),
     })
     expect(result).toEqual({ prUrl: 'https://github.com/org/scryfix-reports/pull/1', prNumber: 1 })
+  })
+
+  it('resets the branch instead of failing when a previous attempt already created it', async () => {
+    mockOctokit.git.createRef.mockRejectedValue({ status: 422, message: 'Reference already exists' })
+    mockOctokit.git.updateRef.mockResolvedValue({ data: {} })
+
+    const result = await submitReport({
+      auth: authWith('token'),
+      upstream: { owner: 'org', repo: 'scryfix-reports' },
+      report,
+      files: [],
+    })
+
+    expect(mockOctokit.git.updateRef).toHaveBeenCalledWith({
+      owner: 'me',
+      repo: 'scryfix-reports',
+      ref: 'heads/report-1',
+      sha: 'base-sha',
+      force: true,
+    })
+    expect(mockOctokit.repos.createOrUpdateFileContents).toHaveBeenCalledTimes(1)
+    expect(result.prNumber).toBe(1)
+  })
+
+  it('does not swallow a branch-creation failure that is not "already exists"', async () => {
+    mockOctokit.git.createRef.mockRejectedValue({ status: 403, message: 'Resource not accessible' })
+
+    await expect(
+      submitReport({ auth: authWith('token'), upstream: { owner: 'org', repo: 'scryfix-reports' }, report, files: [] }),
+    ).rejects.toMatchObject({ status: 403 })
+    expect(mockOctokit.git.updateRef).not.toHaveBeenCalled()
   })
 
   it('routes unlisted reports under reports/_unlisted/{set}/{key}', async () => {

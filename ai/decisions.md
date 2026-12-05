@@ -2,6 +2,26 @@
 
 Chronological, most-recent first. Each entry: what was decided/found, why, and where it's implemented.
 
+## Anything read off a PR branch is untrusted — validate before rendering
+
+`StatsDashboard` and `ReportView` fetch `report.json` straight from a contributor's branch (or, for
+`ReportView`, from whatever owner/repo/branch/path the link names), so it can be arbitrary JSON. Both
+now run it through `validateReport()` first: rendering `report.card.name` on a file with no `card`
+threw during render, and with no error boundary that blanked the whole page — one malformed PR broke
+`/stats` for every visitor. An invalid report shows as "❓ unreadable" in the dashboard, not as ready.
+Related: the app's code and its reports share one repo, so the open-PR list also contains ordinary
+code PRs — `loadRow()` drops any PR with no `reports/**.json` in its changed files instead of listing
+it as a ready report. And a fork isn't always named like upstream (`scryfix-1` when the name is
+taken) — use `OpenPullRequest.headRepo`, never `UPSTREAM_REPO.repo`, for anything on the head side.
+
+## Report branch is named after the report id — retries must reset it, not recreate it
+
+`submitReport()` names the branch `{report_id}`, and `WizardSummary` keeps one id for the life of the
+review screen, so a retry after a mid-way failure (branch created, a file upload or the PR call
+failed) hit 422 "Reference already exists" forever. `createBranch()` now catches that 422 and
+force-resets the branch to the base sha (`git.updateRef`, `force: true`) so every file is committed
+again from scratch. Safe because the id is a fresh random UUID: nothing else can own that branch.
+
 ## `defaults.run.working-directory` doesn't apply to `uses:` action steps
 
 `test.yml`/`deploy.yml` set `defaults.run.working-directory: scryfix` so every `run:` step's shell

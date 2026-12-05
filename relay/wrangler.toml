@@ -5,3 +5,6 @@ compatibility_date = "2026-01-01"
 [vars]
 # Origin of the deployed site (no path, no trailing slash).
 ALLOWED_ORIGIN = "https://acatoire.github.io"
+# Client id of the GitHub OAuth App (public, not a secret). The relay only ever signs in for this
+# app, whatever a caller sends. Fill it in before deploying — the relay answers 500 without it.
+GITHUB_CLIENT_ID = ""

@@ -185,7 +185,7 @@ Full list of rules: [`report-pr-validation.md`](report-pr-validation.md).
 
 ## 6. Stats dashboard and report view
 
-_Last change: report paths come from the daily snapshot index; rate-limit fallback and message (#13)._
+_Last change: snapshot data moved to the `stats` branch (#21)._
 
 With at least one complete and one incomplete test PR open from section 4:
 
@@ -205,11 +205,12 @@ With at least one complete and one incomplete test PR open from section 4:
 8. "History" shows the charts (open PRs, images stored, repo size) with one point per day.
 9. Open the browser's network tab and reload the dashboard. Count the requests to `api.github.com`:
    **one** (`/pulls`), plus one `/pulls/{n}/files` per PR opened since the last daily snapshot — a
-   test PR opened today counts, the older ones don't. `stats/open-reports.json` is fetched from
+   test PR opened today counts, the older ones don't. `open-reports.json` is fetched from
    `raw.githubusercontent.com`.
 10. Run the "Stats Snapshot" workflow by hand (Actions → Stats Snapshot → Run workflow). When it has
-    pushed, `stats/open-reports.json` on `main` lists your test PRs with their `report_path`, and a
+    pushed, `open-reports.json` on the **`stats` branch** lists your test PRs with their `report_path`, and a
     reload of the dashboard makes exactly one `api.github.com` request.
+    The run adds one commit to the `stats` branch and **none to `main`** (#21).
 11. Rate-limit fallback: in dev tools, block requests to `api.github.com` (network request
     blocking) and reload. The table still shows the reports from the snapshot, under a notice
     "GitHub isn't answering live requests right now — showing the list as of {date}…". A report

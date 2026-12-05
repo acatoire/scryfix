@@ -80,6 +80,22 @@ describe('WizardEngine', () => {
     expect(nextButton()).toBeDisabled()
   })
 
+  it('releases the preview of every uploaded file when the wizard goes away', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    const { unmount } = render(<WizardEngine config={missingImageLanguageWizard} card={card} onExit={() => {}} />)
+    await userEvent.selectOptions(screen.getByRole('combobox'), 'French')
+    await userEvent.click(nextButton())
+    await userEvent.upload(screen.getByLabelText('Upload image', { selector: 'input' }), pngFile('fix.png'))
+    await waitFor(() => expect(screen.getByText('fix.png')).toBeInTheDocument())
+    expect(revoke).not.toHaveBeenCalled()
+
+    unmount()
+
+    expect(revoke).toHaveBeenCalledTimes(1)
+    expect(revoke).toHaveBeenCalledWith(expect.stringMatching(/^blob:/))
+    revoke.mockRestore()
+  })
+
   it('walks to the end and shows the review screen, flagging the skipped step', async () => {
     render(<WizardEngine config={missingImageLanguageWizard} card={card} onExit={() => {}} />)
 

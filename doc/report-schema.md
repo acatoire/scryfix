@@ -25,13 +25,13 @@ source of truth for the *what*.
 
 ## How the app actually uses it
 
-- **`src/report/validateReport.ts`** — `async function validateReport(report): Promise<{valid, errors}>`. Lazy-loads
-  `ajv/dist/2020` (the *2020-12* build — the default `Ajv` export only understands draft-07, and this schema declares
-  `"$schema": ".../draft/2020-12/schema"`) and the schema JSON via dynamic `import()`, exactly like
-  `downloadReportZip.ts` lazy-loads `jszip`. **This is deliberate, not incidental** — a top-level
-  `import Ajv2020 from 'ajv/dist/2020'` added ~37KB gzip to the main bundle for every visitor, most of whom never submit
-  a report. Compiling the validator on every call (instead of caching the compiled function at module scope) is a small,
-  one-time cost per submit attempt — not a hot path, so this trade favors bundle size.
+- **`src/report/validateReport.ts`** — `async function validateReport(report): Promise<{valid, errors}>`. It does not
+  run ajv in the browser: the `report-schema-validator` plugin in `vite.config.ts` compiles the schema at build time
+  (ajv's standalone mode, *2020-12* build — the default `Ajv` export only understands draft-07) into the module
+  `virtual:report-validator`, which is loaded on demand via dynamic `import()`, like `downloadReportZip.ts` lazy-loads
+  `jszip`. **This is required, not an optimisation** — ajv compiles with `new Function`, which the production CSP
+  forbids (see `ai/decisions.md`). Editing the schema needs nothing else: the validator is regenerated on the next
+  build, dev-server reload or test run.
 - **Wired into `WizardSummary.tsx`'s `handleSubmit()`**, *before* `submitReports()` is ever called (every report of a multi-card batch is validated). A failing validation
   shows the same error+"Error details" accordion UI used for a GitHub API failure (see `src/lib/github.ts`'s
   `describeGitHubError`), listing every ajv error message — but the report never reaches the network. This is a

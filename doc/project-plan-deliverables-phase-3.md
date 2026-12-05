@@ -44,7 +44,7 @@ them.
 - Item 5: **code done, deployment still open** — `src/lib/deviceFlow.ts`, `relay/` (Cloudflare Worker), and
   `GitHubConnect` switches to Device Flow once `VITE_GITHUB_CLIENT_ID` / `VITE_CORS_RELAY_URL` are set. The relay
   still has to be deployed and an OAuth App registered (`relay/README.md`); tick this box when that is done.
-- Item 6: `src/components/MythicToolCheck.tsx`, rendered in `DuplicateCheck` below the known-reports list. The
-  mythic.tool search URL (`https://mythic.tool/?q={name}`) is unverified (see `ai/decisions.md`).
+- Item 6: `src/components/MythicToolCheck.tsx`, rendered in `DuplicateCheck` below the known-reports list. It
+  links to `https://mythic.tools/cards/search?q={name}` (the site is mythic.tools — see `ai/decisions.md`).
 - Item 7: open PRs only (`confirmOpenReport()` — 👍 + optional comment); merged reports have no tracking issue yet.
 - Item 8: single PR, several report folders (`submitReports()`), decision recorded in `ai/decisions.md`.

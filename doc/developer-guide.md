@@ -27,6 +27,7 @@ Run from `scryfix`:
 | `pnpm run lint`          | ESLint over the whole project                    |
 | `pnpm test`              | Run the unit tests (Vitest)                      |
 | `pnpm run test:coverage` | Run tests with coverage (feeds the README badge) |
+| `pnpm run validate:reports --root .. --changed <file>` | Run the report-PR check locally — see [`report-pr-validation.md`](report-pr-validation.md) |
 
 ## 4. Repo layout
 
@@ -42,6 +43,7 @@ scryfix/                       # repo root
     │   ├── components/          # card lookup UI (one .tsx + matching .css per component)
     │   ├── wizard/               # JSON-config-driven wizard engine + steps
     │   └── report/               # report schema v1.0 + JSON/zip generation
+    ├── scripts/                 # Node scripts run by CI (report-PR validator), not part of the app bundle
     └── public/                  # static assets served as-is
 ```
 
@@ -73,9 +75,13 @@ scryfix/                       # repo root
   (`vite.config.ts` → `test.coverage.all: true` so untested files count against the % instead of being invisible to it —
   don't remove that when adding new source files).
 
+`.github/workflows/validate-reports.yml` checks every pull request that touches `/reports` (schema, folder, attachment
+type/size) — rules and safety notes in [`report-pr-validation.md`](report-pr-validation.md).
+
 ## 7. Deployment
 
-`.github/workflows/deploy.yml` lints, tests, builds, and deploys `scryfix/` to GitHub Pages on every push to `main` (or
-manual dispatch). `vite.config.ts` sets `base: '/scryfix/'` for production builds only — the dev server still serves
+`.github/workflows/deploy.yml` lints, tests, builds, and deploys `scryfix/` to GitHub Pages on every push to `main` that
+changes something under `scryfix/` (or on manual dispatch) — merging a report, a stats snapshot or a doc change does not
+redeploy. `test.yml` runs on pull requests and on pushes to `main`. `vite.config.ts` sets `base: '/scryfix/'` for production builds only — the dev server still serves
 from `/`. One-time repo setting required: Settings → Pages → Source → **GitHub Actions**. Once live, the URL goes in the
 root README's "Website" field.

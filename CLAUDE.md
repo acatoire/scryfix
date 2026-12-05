@@ -28,6 +28,10 @@ What CI enforces on a report pull request (schema, path, attachments) and how th
 against untrusted PR content: [`doc/report-pr-validation.md`](doc/report-pr-validation.md) — read before
 editing `scryfix/scripts/` or `reportBasePath()` in `src/lib/github.ts`, the folder rule must match.
 
+Manual test plan (what to click through against the real APIs before a release):
+[`doc/manual-test-plan.md`](doc/manual-test-plan.md) — **maintain it**: any change that adds or alters
+something a user can see or do updates the matching section, and its "Last change" line, in the same PR.
+
 Longer-lived notes only this project's history would know (decisions, gotchas, live-API quirks):
 [`ai/`](ai/) — read `ai/decisions.md` before touching the Scryfall client or the wizard/report engine.
 

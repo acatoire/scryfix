@@ -18,14 +18,6 @@ interface WizardSummaryProps {
   onExit: () => void
 }
 
-function attachmentUrl(attachment: Attachment): string {
-  return attachment.value.kind === 'file' ? attachment.value.previewUrl : attachment.value.url
-}
-
-function attachmentLabel(attachment: Attachment): string {
-  return attachment.value.kind === 'file' ? attachment.value.file.name : attachment.value.url
-}
-
 function formatValue(step: WizardConfig['steps'][number], value: WizardAnswers[string] | undefined) {
   if (step.kind === 'select') {
     const lang = SCRYFALL_LANGUAGES.find((l) => l.code === value)
@@ -125,17 +117,36 @@ function WizardSummary({ config, card, answers, skipped, onExit }: WizardSummary
                 {attachments ? (
                   attachments.length > 0 ? (
                     <div className="wizard-summary-thumbs">
-                      {attachments.map((attachment) => (
-                        <button
-                          key={attachment.id}
-                          type="button"
-                          className="wizard-summary-thumb"
-                          title={attachmentLabel(attachment)}
-                          onClick={() => setLightboxUrl(attachmentUrl(attachment))}
-                        >
-                          <img src={attachmentUrl(attachment)} alt={attachmentLabel(attachment)} />
-                        </button>
-                      ))}
+                      {attachments.map((attachment) => {
+                        // A pasted link is shown as a link, never as an <img>: it can point at any
+                        // host (or at a non-image page), and the production CSP's img-src only
+                        // allows Scryfall and raw.githubusercontent.com — it would render broken.
+                        if (attachment.value.kind === 'url') {
+                          return (
+                            <a
+                              key={attachment.id}
+                              className="wizard-summary-link"
+                              href={attachment.value.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {attachment.value.url}
+                            </a>
+                          )
+                        }
+                        const { previewUrl, file } = attachment.value
+                        return (
+                          <button
+                            key={attachment.id}
+                            type="button"
+                            className="wizard-summary-thumb"
+                            title={file.name}
+                            onClick={() => setLightboxUrl(previewUrl)}
+                          >
+                            <img src={previewUrl} alt={file.name} />
+                          </button>
+                        )
+                      })}
                     </div>
                   ) : skipped[step.id] ? (
                     <span className="wizard-incomplete-tag">Not provided — marked incomplete</span>

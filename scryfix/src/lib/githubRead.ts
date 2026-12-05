@@ -12,6 +12,9 @@ export interface OpenPullRequest {
   title: string
   htmlUrl: string
   headOwner: string
+  // A fork isn't necessarily named like upstream (GitHub renames it to e.g. `scryfix-1` when the
+  // user already owns a repo with that name), so never assume `upstream.repo` here.
+  headRepo: string
   headBranch: string
   author: string | null
   createdAt: string
@@ -29,6 +32,7 @@ export async function listOpenPullRequests(upstream: GitHubTarget): Promise<Open
     title: pr.title,
     htmlUrl: pr.html_url,
     headOwner: pr.head.repo?.owner.login ?? pr.head.label.split(':')[0],
+    headRepo: pr.head.repo?.name ?? upstream.repo,
     headBranch: pr.head.ref,
     author: pr.user?.login ?? null,
     createdAt: pr.created_at,

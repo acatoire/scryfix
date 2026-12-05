@@ -98,6 +98,17 @@ describe('AttachmentsStep', () => {
     expect(input).toHaveValue('')
   })
 
+  it('refuses a pasted link that is not http(s), and says why', async () => {
+    const onChange = vi.fn()
+    render(<AttachmentsStep step={step} value={[]} onChange={onChange} />)
+
+    await userEvent.type(screen.getByPlaceholderText('https://…'), 'javascript:alert(1)')
+    await userEvent.click(screen.getByRole('button', { name: 'Add link' }))
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('starting with https://')
+  })
+
   it('renders existing attachments and removes one on click', async () => {
     const existing: Attachment[] = [
       { id: '1', value: { kind: 'url', url: 'https://example.com/fix.png' } },

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ACCEPTED_FORMATS_LABEL, MAX_ATTACHMENT_BYTES, formatBytes, inspectAttachmentFile } from '../../report/attachmentRules'
 import type { Attachment, WizardStepDef } from '../types'
+import { INVALID_URL_MESSAGE, parseHttpUrl } from '../url'
 
 interface AttachmentsStepProps {
   step: WizardStepDef & { kind: 'attachments' }
@@ -11,6 +12,7 @@ interface AttachmentsStepProps {
 function AttachmentsStep({ step, value = [], onChange }: AttachmentsStepProps) {
   const [urlDraft, setUrlDraft] = useState('')
   const [rejected, setRejected] = useState<string[]>([])
+  const [urlError, setUrlError] = useState<string | null>(null)
 
   // `accept="image/*"` on the input is only a hint to the file picker — every file is checked
   // here (size, and that its content really is an image) before it can reach the report.
@@ -33,10 +35,16 @@ function AttachmentsStep({ step, value = [], onChange }: AttachmentsStepProps) {
   }
 
   function addUrl() {
-    const url = urlDraft.trim()
-    if (!url) return
-    onChange([...value, { id: crypto.randomUUID(), value: { kind: 'url', url } }])
+    if (!urlDraft.trim()) return
+    const url = parseHttpUrl(urlDraft)
+    if (!url) {
+      setUrlError(INVALID_URL_MESSAGE)
+      return
+    }
+    const alreadyListed = value.some((item) => item.value.kind === 'url' && item.value.url === url)
+    if (!alreadyListed) onChange([...value, { id: crypto.randomUUID(), value: { kind: 'url', url } }])
     setUrlDraft('')
+    setUrlError(null)
   }
 
   function remove(id: string) {
@@ -93,7 +101,16 @@ function AttachmentsStep({ step, value = [], onChange }: AttachmentsStepProps) {
         <input
           type="url"
           value={urlDraft}
-          onChange={(event) => setUrlDraft(event.target.value)}
+          onChange={(event) => {
+            setUrlDraft(event.target.value)
+            setUrlError(null)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              addUrl()
+            }
+          }}
           placeholder="https://…"
         />
         <button type="button" onClick={addUrl}>
@@ -103,6 +120,11 @@ function AttachmentsStep({ step, value = [], onChange }: AttachmentsStepProps) {
       <p className="wizard-attachment-hint">
         {ACCEPTED_FORMATS_LABEL}, up to {formatBytes(MAX_ATTACHMENT_BYTES)} each.
       </p>
+      {urlError && (
+        <p className="wizard-error" role="alert">
+          {urlError}
+        </p>
+      )}
       {rejected.length > 0 && (
         <ul className="wizard-error wizard-attachment-rejected" role="alert">
           {rejected.map((problem) => (

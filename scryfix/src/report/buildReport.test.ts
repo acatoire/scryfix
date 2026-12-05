@@ -122,6 +122,19 @@ describe('buildReport', () => {
     expect(report.missing).toEqual(['fix_files'])
   })
 
+  it('does not call a step missing when it was skipped but has attachments after all', () => {
+    const { report } = buildReport({
+      ...baseInput,
+      answers: {
+        fix_files: [{ id: 'a', value: { kind: 'url', url: 'https://example.com/fix.png' } }],
+      },
+      skipped: { fix_files: true },
+    })
+    expect(report.incomplete).toBe(false)
+    expect(report.missing).toEqual([])
+    expect(report.fix_files).toHaveLength(1)
+  })
+
   it('is not incomplete when nothing was skipped', () => {
     const { report } = buildReport({ ...baseInput, answers: {} })
     expect(report.incomplete).toBe(false)

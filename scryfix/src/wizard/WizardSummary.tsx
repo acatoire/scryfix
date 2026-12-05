@@ -38,8 +38,6 @@ function WizardSummary({ config, card, answers, skipped, onExit }: WizardSummary
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitErrorDetail, setSubmitErrorDetail] = useState<string | null>(null)
   const [prUrl, setPrUrl] = useState<string | null>(null)
-  const missingSteps = config.steps.filter((step) => skipped[step.id])
-  const isIncomplete = missingSteps.length > 0
 
   const [reportId] = useState(() => crypto.randomUUID())
   const [createdAt] = useState(() => new Date().toISOString())
@@ -47,6 +45,9 @@ function WizardSummary({ config, card, answers, skipped, onExit }: WizardSummary
     () => buildReport({ reportId, createdAt, card, wizard: config, answers, skipped }),
     [reportId, createdAt, card, config, answers, skipped],
   )
+  // Read off the report itself, so this screen can never disagree with what gets submitted.
+  const missingSteps = config.steps.filter((step) => report.missing.includes(step.id))
+  const isIncomplete = report.incomplete
 
   async function handleDownload() {
     setDownloadError(null)
@@ -148,7 +149,7 @@ function WizardSummary({ config, card, answers, skipped, onExit }: WizardSummary
                         )
                       })}
                     </div>
-                  ) : skipped[step.id] ? (
+                  ) : report.missing.includes(step.id) ? (
                     <span className="wizard-incomplete-tag">Not provided — marked incomplete</span>
                   ) : (
                     '—'

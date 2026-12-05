@@ -80,7 +80,9 @@ function WizardEngine({ config, card, onExit }: WizardEngineProps) {
                 value={answers[step.id] as Attachment[] | undefined}
                 onChange={(value) => setAttachments(step.id, value)}
               />
-              {canSkipAsIncomplete(step) && (
+              {/* Only offered while the step is empty: "I don't have this" next to an uploaded file
+                  would be a contradiction. */}
+              {canSkipAsIncomplete(step) && ((answers[step.id] as Attachment[] | undefined) ?? []).length === 0 && (
                 <label className="wizard-skip-incomplete">
                   <input
                     type="checkbox"

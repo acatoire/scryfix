@@ -61,7 +61,7 @@ describe('WizardEngine', () => {
     expect(nextButton()).toBeEnabled()
   })
 
-  it('uploading a file un-checks the skip-as-incomplete box', async () => {
+  it('uploading a file withdraws the skip-as-incomplete box, so the two can never both be set', async () => {
     render(<WizardEngine config={missingImageLanguageWizard} card={card} onExit={() => {}} />)
     await userEvent.selectOptions(screen.getByRole('combobox'), 'French')
     await userEvent.click(nextButton())
@@ -71,8 +71,13 @@ describe('WizardEngine', () => {
     await userEvent.upload(screen.getByLabelText('Upload image', { selector: 'input' }), pngFile('fix.png'))
 
     // The upload is checked asynchronously (its content is sniffed) before it lands in the list.
-    await waitFor(() => expect(screen.getByRole('checkbox')).not.toBeChecked())
+    await waitFor(() => expect(screen.queryByRole('checkbox')).not.toBeInTheDocument())
     expect(nextButton()).toBeEnabled()
+
+    // Removing the file brings the box back, unticked — the earlier tick doesn't silently return.
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(nextButton()).toBeDisabled()
   })
 
   it('walks to the end and shows the review screen, flagging the skipped step', async () => {

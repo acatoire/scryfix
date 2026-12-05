@@ -40,22 +40,19 @@ export async function listOpenPullRequests(upstream: GitHubTarget): Promise<Open
   }))
 }
 
-// The report.json path isn't guaranteed by PR number alone — read it off the PR's own changed
-// files rather than guessing a path from the title/branch name.
-export async function findReportJsonPath(upstream: GitHubTarget, prNumber: number): Promise<string | null> {
-  const reportFiles = await octokit.paginate(
-    octokit.pulls.listFiles,
-    { owner: upstream.owner, repo: upstream.repo, pull_number: prNumber, per_page: 100 },
-    (response, done) => {
-      const found = response.data.filter(
-        (file) => file.filename.startsWith('reports/') && file.filename.endsWith('.json'),
-      )
-      // Stop at the first page that has one — no point spending requests on the rest of a big PR.
-      if (found.length > 0) done()
-      return found
-    },
-  )
-  return reportFiles[0]?.filename ?? null
+// The report.json paths aren't guaranteed by PR number alone — read them off the PR's own changed
+// files rather than guessing from the title/branch name. Usually one; a multi-card report carries
+// one per card, so every page of changed files is read (empty for a PR that isn't a report).
+export async function findReportJsonPaths(upstream: GitHubTarget, prNumber: number): Promise<string[]> {
+  const files = await octokit.paginate(octokit.pulls.listFiles, {
+    owner: upstream.owner,
+    repo: upstream.repo,
+    pull_number: prNumber,
+    per_page: 100,
+  })
+  return files
+    .map((file) => file.filename)
+    .filter((filename) => filename.startsWith('reports/') && filename.endsWith('.json'))
 }
 
 export function rawFileUrl(owner: string, repo: string, ref: string, path: string): string {
@@ -88,10 +85,12 @@ export async function getStatsHistory(upstream: GitHubTarget): Promise<StatsSnap
   }
 }
 
-// One entry per open PR on the repo — report PRs and ordinary code PRs alike. `reportPath` is null
-// for a PR that carries no report.json, which is what lets the dashboard skip it without asking.
+// One entry per open PR on the repo — report PRs and ordinary code PRs alike. `reportPaths` is
+// empty for a PR that carries no report.json, which is what lets the dashboard skip it without
+// asking; it has several entries for a multi-card report. `reportPath` is the first of them.
 export interface IndexedPullRequest extends OpenPullRequest {
   reportPath: string | null
+  reportPaths: string[]
 }
 
 export interface OpenReportsIndex {
@@ -109,6 +108,15 @@ interface RawIndexEntry {
   author: string | null
   created_at: string
   report_path: string | null
+  // Added with multi-card reports; absent from an index written by an older workflow run.
+  report_paths?: unknown
+}
+
+function reportPathsOf(entry: RawIndexEntry): string[] {
+  if (Array.isArray(entry.report_paths)) {
+    return entry.report_paths.filter((path): path is string => typeof path === 'string')
+  }
+  return entry.report_path ? [entry.report_path] : []
 }
 
 function isRawIndexEntry(entry: unknown): entry is RawIndexEntry {
@@ -153,7 +161,8 @@ export async function getOpenReportsIndex(upstream: GitHubTarget): Promise<OpenR
           headBranch: entry.head_branch,
           author: typeof entry.author === 'string' ? entry.author : null,
           createdAt: entry.created_at,
-          reportPath: entry.report_path,
+          reportPath: reportPathsOf(entry)[0] ?? null,
+          reportPaths: reportPathsOf(entry),
         })),
     }
   } catch {

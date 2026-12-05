@@ -37,7 +37,7 @@ vi.mock('@octokit/rest', () => ({
 const originalFetch = global.fetch
 
 const {
-  findReportJsonPath,
+  findReportJsonPaths,
   getOpenReportsIndex,
   getRawJson,
   getStatsHistory,
@@ -129,28 +129,30 @@ describe('githubRead', () => {
       expect(mockOctokit.pulls.list).toHaveBeenCalledTimes(2)
     })
 
-    it('finds a report.json that is past the first page of changed files, then stops', async () => {
+    it('collects every report.json across all pages of changed files', async () => {
       const filler = Array.from({ length: 100 }, (_, i) => ({ filename: `reports/afc/183/img_${i}.png` }))
       mockOctokit.pulls.listFiles
-        .mockResolvedValueOnce({ data: filler })
         .mockResolvedValueOnce({ data: [{ filename: 'reports/afc/183/report-1.json' }, ...filler.slice(1)] })
-        .mockResolvedValueOnce({ data: filler })
-      expect(await findReportJsonPath(upstream, 12)).toBe('reports/afc/183/report-1.json')
+        .mockResolvedValueOnce({ data: [{ filename: 'reports/afc/184/report-2.json' }] })
+      expect(await findReportJsonPaths(upstream, 12)).toEqual([
+        'reports/afc/183/report-1.json',
+        'reports/afc/184/report-2.json',
+      ])
       expect(mockOctokit.pulls.listFiles).toHaveBeenCalledTimes(2)
     })
   })
 
-  describe('findReportJsonPath', () => {
-    it('returns the first reports/**.json file changed by the PR', async () => {
+  describe('findReportJsonPaths', () => {
+    it('returns the reports/**.json files changed by the PR', async () => {
       mockOctokit.pulls.listFiles.mockResolvedValue({
         data: [
           { filename: 'reports/afc/183/report-1_fix_1.png' },
           { filename: 'reports/afc/183/report-1.json' },
+          { filename: 'scryfix/package.json' },
         ],
       })
 
-      const path = await findReportJsonPath(upstream, 12)
-      expect(path).toBe('reports/afc/183/report-1.json')
+      expect(await findReportJsonPaths(upstream, 12)).toEqual(['reports/afc/183/report-1.json'])
       expect(mockOctokit.pulls.listFiles).toHaveBeenCalledWith({
         owner: 'acatoire',
         repo: 'scryfix',
@@ -159,9 +161,9 @@ describe('githubRead', () => {
       })
     })
 
-    it('returns null when the PR touches no reports/*.json file', async () => {
+    it('returns nothing when the PR touches no reports/*.json file', async () => {
       mockOctokit.pulls.listFiles.mockResolvedValue({ data: [{ filename: 'README.md' }] })
-      expect(await findReportJsonPath(upstream, 12)).toBeNull()
+      expect(await findReportJsonPaths(upstream, 12)).toEqual([])
     })
   })
 
@@ -236,9 +238,20 @@ describe('githubRead', () => {
             author: 'octocat',
             createdAt: '2026-01-01T00:00:00Z',
             reportPath: 'reports/afc/183/report-1.json',
+            reportPaths: ['reports/afc/183/report-1.json'],
           },
         ],
       })
+    })
+
+    it('reads every report path of a multi-card report, when the index lists them', async () => {
+      const report_paths = ['reports/afc/183/report-1.json', 'reports/afc/184/report-2.json', 7]
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ generated_at: '2026-12-05T03:17:00Z', pull_requests: [{ ...entry, report_paths }] }),
+      })
+      const index = await getOpenReportsIndex(upstream)
+      expect(index?.pullRequests[0].reportPaths).toEqual(['reports/afc/183/report-1.json', 'reports/afc/184/report-2.json'])
     })
 
     it('drops entries that are malformed or whose fork is gone', async () => {

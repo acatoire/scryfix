@@ -7,7 +7,7 @@
 import { Octokit } from '@octokit/rest'
 import type { GitHubTarget } from './github'
 import {
-  findReportJsonPath,
+  findReportJsonPaths,
   getOpenReportsIndex,
   listOpenPullRequests,
   rawFileUrl,
@@ -104,18 +104,19 @@ export async function findOpenReports(upstream: GitHubTarget, folderPrefix: stri
       const known = index?.pullRequests.find(
         (entry) => entry.number === pr.number && entry.headOwner === pr.headOwner && entry.headBranch === pr.headBranch,
       )
-      let reportPath: string | null
+      // Every report of the PR counts: a multi-card report touches one folder per card.
+      let reportPaths: string[]
       if (known) {
-        reportPath = known.reportPath
+        reportPaths = known.reportPaths
       } else {
         try {
-          reportPath = await findReportJsonPath(upstream, pr.number)
+          reportPaths = await findReportJsonPaths(upstream, pr.number)
         } catch {
           // One PR that can't be inspected must not hide the others.
-          reportPath = null
+          reportPaths = []
         }
       }
-      if (!reportPath?.startsWith(folderPrefix)) return null
+      if (!reportPaths.some((path) => path.startsWith(folderPrefix))) return null
       return {
         status: 'open',
         title: pr.title,

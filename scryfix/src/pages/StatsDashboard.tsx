@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import TimeSeriesChart from '../components/TimeSeriesChart'
 import { UPSTREAM_REPO } from '../lib/github'
 import {
-  findReportJsonPath,
+  findReportJsonPaths,
   getOpenReportsIndex,
   getRawJson,
   getStatsHistory,
@@ -24,6 +24,8 @@ interface PullRequestRow {
   pr: OpenPullRequest
   reportPath: string | null
   report: Report | null
+  // A multi-card report: the row shows its first card, and how many more the PR carries.
+  otherReports: number
 }
 
 function formatBytes(bytes: number): string {
@@ -53,27 +55,29 @@ function indexedEntry(index: OpenReportsIndex | null, pr: OpenPullRequest): Inde
 // Resolves to null for a PR that isn't a report at all (a code/doc PR on the app itself, which
 // lives in the same repo) — those don't belong in this table.
 async function loadRow(pr: OpenPullRequest, index: OpenReportsIndex | null): Promise<PullRequestRow | null> {
-  let reportPath: string | null
+  let reportPaths: string[]
   const known = indexedEntry(index, pr)
   if (known) {
-    reportPath = known.reportPath
+    reportPaths = known.reportPaths
   } else {
     // Only PRs opened since the last snapshot get here — one API request each.
     try {
-      reportPath = await findReportJsonPath(UPSTREAM_REPO, pr.number)
+      reportPaths = await findReportJsonPaths(UPSTREAM_REPO, pr.number)
     } catch {
-      return { pr, reportPath: null, report: null }
+      return { pr, reportPath: null, report: null, otherReports: 0 }
     }
   }
-  if (!reportPath) return null
+  if (reportPaths.length === 0) return null
+  const reportPath = reportPaths[0]
+  const otherReports = reportPaths.length - 1
   try {
     // The file comes straight off a contributor's branch — anyone can open a PR with arbitrary
     // JSON in it, so it must pass the schema before any of its fields are rendered.
     const report = await getRawJson<Report>(pr.headOwner, pr.headRepo, pr.headBranch, reportPath)
     const { valid } = await validateReport(report)
-    return { pr, reportPath, report: valid ? report : null }
+    return { pr, reportPath, report: valid ? report : null, otherReports }
   } catch {
-    return { pr, reportPath, report: null }
+    return { pr, reportPath, report: null, otherReports }
   }
 }
 
@@ -176,7 +180,7 @@ function StatsDashboard() {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ pr, reportPath, report }) => {
+            {rows.map(({ pr, reportPath, report, otherReports }) => {
               const folderPath = reportPath?.split('/').slice(0, -1).join('/')
               return (
                 <tr key={pr.number}>
@@ -203,7 +207,15 @@ function StatsDashboard() {
                       </span>
                     )}
                   </td>
-                  <td>{report ? `${report.card.name} (${report.card.set.toUpperCase()} #${report.card.collector_number})` : pr.title}</td>
+                  <td>
+                    {report ? `${report.card.name} (${report.card.set.toUpperCase()} #${report.card.collector_number})` : pr.title}
+                    {otherReports > 0 && (
+                      <span title="This pull request bundles several cards — open it on GitHub to see them all">
+                        {' '}
+                        + {otherReports} more card{otherReports > 1 ? 's' : ''}
+                      </span>
+                    )}
+                  </td>
                   <td className="stats-pr-links">
                     <a href={pr.htmlUrl} target="_blank" rel="noreferrer" title="Review on GitHub" aria-label="Review on GitHub">
                       🔀

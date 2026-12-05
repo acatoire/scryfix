@@ -79,12 +79,28 @@ async function createBranch(
   branch: string,
   fromSha: string,
 ): Promise<void> {
-  await octokit.git.createRef({
-    owner: fork.owner,
-    repo: fork.repo,
-    ref: `refs/heads/${branch}`,
-    sha: fromSha,
-  })
+  try {
+    await octokit.git.createRef({
+      owner: fork.owner,
+      repo: fork.repo,
+      ref: `refs/heads/${branch}`,
+      sha: fromSha,
+    })
+  } catch (err) {
+    // 422 = the branch already exists: a previous submit attempt of this same report got past this
+    // step and failed later (the branch is named after the report's own random id, so nothing else
+    // can own it). Reset it to the base commit so the retry re-commits every file from scratch —
+    // otherwise retrying could never succeed, and re-committing onto the half-filled branch would
+    // 422 again on the first file that already exists.
+    if (!isOctokitLikeError(err) || err.status !== 422) throw err
+    await octokit.git.updateRef({
+      owner: fork.owner,
+      repo: fork.repo,
+      ref: `heads/${branch}`,
+      sha: fromSha,
+      force: true,
+    })
+  }
 }
 
 async function commitFile(

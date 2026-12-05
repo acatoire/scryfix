@@ -73,7 +73,8 @@ jobs:
                   head_branch: .headRefName,
                   author: (.author.login // null),
                   created_at: .createdAt,
-                  report_path: ([.files[]?.path | select(startswith("reports/") and endswith(".json"))] | first // null)
+                  report_path: ([.files[]?.path | select(startswith("reports/") and endswith(".json"))] | first // null),
+                  report_paths: [.files[]?.path | select(startswith("reports/") and endswith(".json"))]
                 }] | sort_by(.number))
               }' > open-reports.json.tmp
           mv open-reports.json.tmp open-reports.json

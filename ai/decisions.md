@@ -2,6 +2,30 @@
 
 Chronological, most-recent first. Each entry: what was decided/found, why, and where it's implemented.
 
+## Duplicate check reads the snapshot index; unlisted folder key is normalized
+
+`findOpenReports()` first searched PR text (`{set} {number}`) and then listed the files of up to 10
+hits: 11 anonymous requests per lookup, and it could not find `_unlisted` reports at all — their
+title names the sibling card, not the missing set. It now filters the open-reports index (`stats`
+branch, free) by report folder, plus one `listFiles` per PR opened since the snapshot — the same
+split as the dashboard. Open and merged lookups are independent (`combine()`), so a rate-limited one
+doesn't hide the other. `unlistedKey()` normalizes the hand-typed collector number (`#0287/350` →
+`287`) so one printing maps to one folder. Left as the owner designed it: `wrong_image_language`
+still *requires* a fix file (the registry test and plan §6 say so), although a pure mislabel has
+none — such reports can only be sent as "incomplete". Known limit: with an empty collector number,
+all unknown-number printings of one name/set/language share a folder.
+
+## Anti-spam delay: PR list + local record, not the Search API
+
+The "5 minutes between two reports" gate first asked the Search API for the account's latest PR.
+Search is eventually consistent: the PR opened a minute ago — the only one that matters here — is
+often not indexed yet, so the gate let the second report through. It now takes the later of two
+dates: what this browser recorded on a successful submit (`localStorage`, per account) and the newest
+report PR in `pulls.list` (signed in, `state: all`, 100 most recent), which is read-after-write
+consistent. Only PRs titled `[…` count, so a maintainer's code PR doesn't block their next report.
+The wait is clamped to the interval because the browser clock and GitHub's are compared. Still a
+soft gate: clearing storage *and* a failed lookup lets a report through, by design.
+
 ## Snapshot data lives on the `stats` branch
 
 `stats-snapshot.yml` used to commit `stats/history.json` to `main` every day, so four commits out of
@@ -336,3 +360,78 @@ list every set version, fetch the resolved card's own `prints_search_uri` separa
 — 10/sec (100ms). Enforced client-side via a per-bucket throttle queue in `src/lib/scryfall.ts`; route
 any new Scryfall endpoint through that module (`scryfallFetch`/`scryfallFetchUrl`) rather than calling
 `fetch` directly, so new calls inherit the throttling automatically.
+
+## Multi-card reports go out as one PR touching several report folders
+
+Phase 3 item 8. Chosen over "one PR per card" because reviewers see one issue as one PR. `submitReports()`
+in `src/lib/github.ts` commits every queued report into a single branch (named after the first report's
+id) and opens one PR; each card keeps its own `reports/{set}/{number}/` folder, so the one-issue-per-folder
+layout and the report schema are unchanged. `ReportHome` queues finished cards (`BatchEntry`) and
+pre-fills the next card's wizard with the shared description/links. Trade-off: a batch is all-or-nothing
+in review, and "Download report (.zip)" only bundles the current card.
+
+What follows from "one PR, several report files" (fixed while updating PR #9 — keep them in mind):
+
+- All cards go into **one commit** (`createReportCommit()` takes every file of the batch), so a failure
+  midway never leaves a PR with half its cards.
+- Nothing may assume a PR has a single `report.json`: `findReportJsonPaths()` returns them all, and the
+  snapshot index carries `report_paths` (array) next to the older `report_path` (first one, kept so an
+  index written before the change still reads). The duplicate check matches **any** of them — otherwise
+  cards 2..n of a batch are invisible to it. The dashboard shows the first card plus "+ N more cards".
+- Every card goes through `DuplicateCheck`, the later ones with the wizard locked (`lockedWizardId`):
+  the wizard is shared by the batch, the known reports are per card.
+- A PR body over 65536 characters is rejected by GitHub; `buildBatchPrBody()` falls back to one line
+  per report past 60000.
+
+## Unlisted printings: the looked-up card is a sibling printing
+
+`unlisted_printing` reports a printing Scryfall doesn't have, so there is nothing to look up. The user
+looks up another printing of the same card; the wizard asks for the missing set code (verified against
+`/sets/{code}`), optional collector number and language. `buildReport` derives the
+`reports/_unlisted/{set}/{key}` folder key with a small synchronous FNV-1a hash (`unlistedKey`) so it
+stays pure and the same printing always lands in the same folder — which is what makes the duplicate
+check for `_unlisted` meaningful.
+
+## Mythic Tools search link; multi-database compare was cancelled
+
+`MythicToolCheck` (phase 3 item 6) links to `https://mythic.tools/cards/search?q={card name}`. The site is
+**mythic.tools** — the plan's "mythic.tool" is not a domain at all (there is no `.tool` TLD), and the first
+version of the link pointed there. Checked on 2026-12-05: `/cards/search` is in the site's sitemap and the
+page served for `?q=Cold-Eyed+Selkie` carries the query in its title. Phase 3 item 9 (extend
+the checkbox into a multi-database compare tool, e.g. Gatherer/Cardmarket) was cancelled: keep the single
+Mythic Tools checkbox, no database registry.
+
+## Device Flow needs a deployed relay; the PAT form stays as fallback
+
+`src/lib/deviceFlow.ts` + `relay/worker.js` implement §4.1, but the relay must be deployed by hand and
+`VITE_CORS_RELAY_URL` set at build time (see `relay/README.md`). Until it is, `GitHubConnect` shows the dev
+PAT form, so nothing breaks in an unconfigured build. The relay origin is added to the production CSP
+`connect-src` in `vite.config.ts` only when configured — read with `loadEnv`, the same source as
+`import.meta.env`, so a value in a `.env` file can't be used by the app yet missing from the CSP.
+
+Rules the relay and its client follow (set while updating PR #10):
+
+- **The relay is not a proxy.** It rebuilds the request: client id (`GITHUB_CLIENT_ID` in
+  `wrangler.toml`), scope and grant type are fixed server-side, and only the device code comes from the
+  caller. The first version forwarded the caller's body as-is, so anyone could run *any* OAuth app's
+  device flow, or any other grant, through our Worker — the `Origin` check only restrains browsers. This
+  is also why the site no longer has a `VITE_GITHUB_CLIENT_ID`.
+- **Nothing from the response is trusted for navigation or pacing**: the link shown to the user is the
+  constant `https://github.com/login/device`, the polling interval is clamped to 5–60 s and the lifetime
+  to 15 min.
+- **Polling always ends**: `DeviceFlowConnect` aborts it on Cancel and on unmount (it used to keep
+  calling the relay for up to 15 minutes after the user left the screen). One dropped request or 5xx does
+  not end the sign-in — five in a row do.
+- Session restore (`useRestoredSession`) is shared by the PAT form and the Device Flow form.
+- The Worker has no rate limit of its own; a Cloudflare rate-limiting rule is a deployment step
+  (`relay/README.md`). Not verified: nothing here has run against a deployed relay or a real OAuth App.
+
+## "+1" on reports only covers open PRs
+
+Merged reports have no tracking issue yet (still TBD in project-plan §8), so `confirmOpenReport()` only
+handles open PRs (👍 reaction + optional comment).
+
+The token is only known to be good once GitHub accepts a call: `DuplicateCheck` treats "a token is stored"
+as signed in, so a 401 from `confirmOpenReport()` clears the stored token and brings `GitHubConnect` back
+(otherwise a revoked or expired token fails forever with no way to enter another). The reaction is
+idempotent on GitHub's side, the comment is not — hence the in-flight guard on "Send confirmation".

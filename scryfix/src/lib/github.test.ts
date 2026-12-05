@@ -18,6 +18,13 @@ const mockOctokit = {
   },
   pulls: {
     create: vi.fn(),
+    list: vi.fn(),
+  },
+  reactions: {
+    createForIssue: vi.fn(),
+  },
+  issues: {
+    createComment: vi.fn(),
   },
 }
 
@@ -27,7 +34,17 @@ vi.mock('@octokit/rest', () => ({
   }),
 }))
 
-const { GitHubClientError, buildPrBody, describeGitHubError, submitReport } = await import('./github')
+const {
+  GitHubClientError,
+  buildBatchPrBody,
+  buildPrBody,
+  confirmOpenReport,
+  describeGitHubError,
+  getLastReportDate,
+  submitReport,
+  submitReports,
+} =
+  await import('./github')
 
 function authWith(token: string | null): GitHubAuth {
   return { getToken: () => token, setToken: vi.fn() }
@@ -238,6 +255,45 @@ describe('submitReport', () => {
   })
 })
 
+describe('getLastReportDate', () => {
+  const upstream = { owner: 'org', repo: 'scryfix-reports' }
+  const pr = (login: string, title: string, created_at: string) => ({ user: { login }, title, created_at })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it("returns the newest report PR of the account, skipping other authors and the account's code PRs", async () => {
+    mockOctokit.pulls.list.mockResolvedValue({
+      data: [
+        pr('someone', '[missing_image_language] A (AFC #1)', '2026-01-05T00:00:00Z'),
+        pr('Octocat', 'fix: typo in the readme', '2026-01-04T00:00:00Z'),
+        pr('Octocat', '[missing_image_language] B (AFC #2)', '2026-01-03T00:00:00Z'),
+        pr('octocat', '[missing_image_language] C (AFC #3)', '2026-01-02T00:00:00Z'),
+      ],
+    })
+
+    expect(await getLastReportDate(authWith('token'), upstream, 'octocat')).toBe('2026-01-03T00:00:00Z')
+    expect(mockOctokit.pulls.list).toHaveBeenCalledWith({
+      owner: 'org',
+      repo: 'scryfix-reports',
+      state: 'all',
+      sort: 'created',
+      direction: 'desc',
+      per_page: 100,
+    })
+  })
+
+  it('returns null when the account has no report PR', async () => {
+    mockOctokit.pulls.list.mockResolvedValue({ data: [pr('someone', '[x] A', '2026-01-05T00:00:00Z')] })
+    expect(await getLastReportDate(authWith('token'), upstream, 'octocat')).toBeNull()
+  })
+
+  it('refuses to run signed out', async () => {
+    await expect(getLastReportDate(authWith(null), upstream, 'octocat')).rejects.toThrow(GitHubClientError)
+  })
+})
+
 describe('buildPrBody', () => {
   it('includes the card, Scryfall link, and description', () => {
     const body = buildPrBody(report)
@@ -303,5 +359,119 @@ describe('describeGitHubError', () => {
   it('falls back to a generic message for a non-Error thrown value', () => {
     const info = describeGitHubError('nope')
     expect(info).toEqual({ message: 'Could not submit to GitHub.', detail: 'nope' })
+  })
+})
+
+describe('submitReports (multi-card)', () => {
+  const upstream = { owner: 'org', repo: 'scryfix-reports' }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockOctokit.repos.createFork.mockResolvedValue({ data: { owner: { login: 'me' }, name: 'scryfix-reports' } })
+    mockOctokit.repos.get.mockResolvedValue({ data: { default_branch: 'main' } })
+    mockOctokit.git.getRef.mockResolvedValue({ data: { object: { sha: 'base-sha' } } })
+    mockOctokit.git.getCommit.mockResolvedValue({ data: { tree: { sha: 'base-tree-sha' } } })
+    let blobCount = 0
+    mockOctokit.git.createBlob.mockImplementation(() => Promise.resolve({ data: { sha: `blob-${++blobCount}` } }))
+    mockOctokit.git.createTree.mockResolvedValue({ data: { sha: 'new-tree-sha' } })
+    mockOctokit.git.createCommit.mockResolvedValue({ data: { sha: 'new-commit-sha' } })
+    mockOctokit.git.createRef.mockResolvedValue({})
+    mockOctokit.pulls.create.mockResolvedValue({ data: { html_url: 'https://github.com/x/pull/9', number: 9 } })
+  })
+
+  it('bundles several report folders into one commit, one branch and one PR', async () => {
+    const second = { ...report, report_id: 'report-2', card: { ...report.card, collector_number: '184', name: 'Other' } }
+    const image = new File(['pixels'], 'fix.png', { type: 'image/png' })
+    const result = await submitReports({
+      auth: authWith('token'),
+      upstream,
+      reports: [
+        { report, files: [] },
+        { report: second, files: [{ path: 'report-2_fix_1.png', file: image }] },
+      ],
+    })
+
+    expect(mockOctokit.git.createTree).toHaveBeenCalledTimes(1)
+    const tree = mockOctokit.git.createTree.mock.calls[0][0].tree as { path: string }[]
+    expect(tree.map((entry) => entry.path)).toEqual([
+      'reports/afc/183/report-1.json',
+      'reports/afc/184/report-2.json',
+      'reports/afc/184/report-2_fix_1.png',
+    ])
+    expect(mockOctokit.git.createCommit).toHaveBeenCalledTimes(1)
+    expect(mockOctokit.git.createCommit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'Add 2 reports (missing_image_language), starting with Cold-Eyed Selkie',
+        parents: ['base-sha'],
+      }),
+    )
+    // The branch is named after the first report and only appears once the commit exists.
+    expect(mockOctokit.git.createRef).toHaveBeenCalledTimes(1)
+    expect(mockOctokit.git.createRef).toHaveBeenCalledWith(
+      expect.objectContaining({ ref: 'refs/heads/report-1', sha: 'new-commit-sha' }),
+    )
+    expect(mockOctokit.pulls.create).toHaveBeenCalledTimes(1)
+    expect(mockOctokit.pulls.create).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '[missing_image_language] 2 cards: Cold-Eyed Selkie, Other' }),
+    )
+    expect(result.prNumber).toBe(9)
+  })
+
+  it('truncates the card list in the title for large batches', async () => {
+    const many = ['A', 'B', 'C', 'D'].map((name, i) => ({
+      report: { ...report, report_id: `r${i}`, card: { ...report.card, name } },
+      files: [],
+    }))
+    await submitReports({ auth: authWith('token'), upstream, reports: many })
+    expect(mockOctokit.pulls.create).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '[missing_image_language] 4 cards: A, B, C…' }),
+    )
+  })
+
+  it('refuses an empty batch', async () => {
+    await expect(submitReports({ auth: authWith('token'), upstream, reports: [] })).rejects.toBeInstanceOf(
+      GitHubClientError,
+    )
+  })
+
+  it('builds a combined body listing every report', () => {
+    const body = buildBatchPrBody([report, { ...report, report_id: 'report-2' }])
+    expect(body).toContain('bundles **2 reports**')
+    expect(body).toContain('report-1')
+    expect(body).toContain('report-2')
+  })
+
+  it('falls back to a one-line-per-report body when the full one would exceed GitHub\'s limit', () => {
+    const long = { ...report, description: 'x'.repeat(9000) }
+    const body = buildBatchPrBody(Array.from({ length: 10 }, (_, i) => ({ ...long, report_id: `report-${i}` })))
+    expect(body.length).toBeLessThan(65536)
+    expect(body).toContain('bundles **10 reports**')
+    expect(body).toContain('`reports/afc/183/report-9.json`')
+    expect(body).not.toContain('xxxxxxxxxx')
+  })
+})
+
+describe('confirmOpenReport', () => {
+  const upstream = { owner: 'org', repo: 'scryfix-reports' }
+
+  beforeEach(() => vi.clearAllMocks())
+
+  it('adds a thumbs-up and a comment', async () => {
+    await confirmOpenReport(authWith('token'), upstream, 5, ' still broken ')
+    expect(mockOctokit.reactions.createForIssue).toHaveBeenCalledWith(
+      expect.objectContaining({ issue_number: 5, content: '+1' }),
+    )
+    expect(mockOctokit.issues.createComment).toHaveBeenCalledWith(
+      expect.objectContaining({ issue_number: 5, body: 'still broken' }),
+    )
+  })
+
+  it('skips the comment when empty', async () => {
+    await confirmOpenReport(authWith('token'), upstream, 5, '  ')
+    expect(mockOctokit.issues.createComment).not.toHaveBeenCalled()
+  })
+
+  it('requires sign-in', async () => {
+    await expect(confirmOpenReport(authWith(null), upstream, 5, '')).rejects.toBeInstanceOf(GitHubClientError)
   })
 })

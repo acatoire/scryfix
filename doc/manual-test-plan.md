@@ -67,8 +67,42 @@ _Last change: collector numbers with special characters; clearer Scryfall error 
     as a plain search (no match or an error message), and the console shows no uncaught exception.
 11. In dev tools, block requests to `api.scryfall.com` and look up a card: "Could not reach Scryfall.
     Please try again." Unblock afterwards.
-12. Click "Report an issue with this printing". The wizard starts and names the card, set and
-   collector number at the top.
+12. Click "Report an issue with this printing". The "Known reports for this card" screen opens
+    (section 1b) and names the card, set and collector number at the top.
+
+## 1b. Known reports and choice of wizard
+
+_Last change: "👍 Still present" on an open report — reaction plus optional comment (PR #8)._
+
+1. For a card with no report: "Checking existing reports…" then "No existing reports for this card."
+2. For a card that has an **open** report PR (use one of the open ones, or one you opened in
+   section 4): it is listed as "Open PR", with its title, a working link and its type in brackets.
+3. A report PR opened **today** (after the last daily snapshot) is listed too.
+4. In the network tab, this screen makes at most: one `contents/reports/…` request, one `/pulls`
+   request, and one `/pulls/{n}/files` per PR opened since the last snapshot — not one per open PR.
+5. Block `api.github.com` in dev tools and look the card up again: open reports from the snapshot
+   are still listed (or "Could not check existing reports — you can still continue." if the
+   snapshot is unreachable too). "Start report" works either way.
+6. The "What kind of problem is it?" list offers the four wizards: missing image for a language,
+   image shown in the wrong language, printing missing from Scryfall, other data error.
+7. "Back" returns to the card lookup. "Start report" opens the chosen wizard.
+8. Tick "Also search this card on Mythic Tools": a link "Search {card} on Mythic Tools" appears. It
+   opens `mythic.tools/cards/search` in a new tab with the card name already searched. Try a card
+   whose name has special characters (Fire // Ice). Unticking removes the link.
+9. On an open report, click "👍 Still present". Not connected: the GitHub connect form shows; once
+   connected, a comment box and "Send confirmation" replace it. "Cancel" closes it again.
+10. Send with an empty comment: the row turns to "thanks for confirming!", and the PR on GitHub has
+    your 👍 reaction and **no** new comment. Do it again on another report with a comment: the PR
+    gets the 👍 and exactly one comment — also when you double-click "Send confirmation" (the button
+    reads "Sending…" and is disabled meanwhile).
+11. With two open reports listed: type a comment under the first, then click "👍 Still present" on
+    the second — its comment box is empty.
+12. Expired token: in dev tools, replace the `scryfix.github.pat` session-storage value with junk,
+    then send a confirmation. You get "GitHub no longer accepts this token…" and the connect form
+    comes back; after connecting again, the comment you typed is still there and sending works.
+13. Merged reports show no "👍 Still present" button.
+
+
 
 ## 2. Wizard steps
 
@@ -104,6 +138,35 @@ Wizard: "Missing image for a specific language", 5 steps.
 17. **Description** — type a few words. The last step's button reads "Review".
 18. "Back" from any step returns to the previous one with its answers intact. "Cancel" on step 1
     returns to the card lookup.
+
+## 2b. The other wizards
+
+_Last change: first version; unlisted-printing folder key normalized, set-code errors told apart (PR #6)._
+
+Section 2 covers "Missing image for a specific language". Run each of the others once, up to the
+review screen, and check `report.json` there.
+
+1. **Image shown in the wrong language** — two language questions, then the same upload, evidence,
+   links and description steps as section 2. In `report.json`, `details` holds `shown_as_language`
+   and `should_be_language`.
+2. **Other data error** — pick a category, and the description is **required** ("Next" disabled
+   while it is empty). `details.category_hint` holds the category.
+3. **Printing missing from Scryfall**, set code step:
+   - type `zzzzz` and click "Verify set": "Scryfall has no set with code "zzzzz"." and "Next" stays
+     disabled;
+   - block `api.scryfall.com` in dev tools and verify `woe`: the message says Scryfall could not be
+     reached — **not** that the set doesn't exist. Unblock;
+   - verify ` WOE `: "Found set: Wilds of Eldraine", "Next" enabled;
+   - edit the code after verifying: "Next" is disabled again until you re-verify.
+4. Same wizard, collector number `#0287/350`, a language, a photo. On the review screen:
+   `unlisted.is_unlisted` is `true`, `unlisted.set_code` is `woe`, `unlisted.collector_number_hash`
+   is 8 hex digits, and `details.collector_number` is what you typed, trimmed.
+5. Redo step 4 for the same card and language with the number written `287`. The
+   `collector_number_hash` is **identical** — both reports would land in the same folder.
+6. Submit one of them (section 4). The PR's files are under
+   `reports/_unlisted/woe/{that hash}/`, and the `validate` check is green.
+7. Start the same wizard again for the same set: after "Verify set", the open PR from step 6 is
+   listed under "Existing unlisted reports for this set".
 
 ## 3. Review screen and zip download
 
@@ -154,6 +217,74 @@ _Last change: session restored after a reload, Disconnect button, token hint now
 9. Retry after a failure: start a submit, cut the network (browser dev tools → offline) before it
    finishes, wait for the error, go back online and click "Submit as GitHub PR" again. It succeeds,
    and the PR still has exactly one commit. "Error details" under the error never shows your token.
+
+### Device Flow sign-in (only once the relay is deployed)
+
+_Last change: first version — sign-in by code through the CORS relay (PR #10)._
+
+Needs a registered OAuth App, the deployed `relay/` Worker and a build made with
+`VITE_CORS_RELAY_URL` (see `relay/README.md`). Without them the app shows the token form of
+steps 1–3 above, and this subsection does not apply.
+
+1. The review screen shows "Sign in with GitHub" instead of the token field. Click it: a code
+   (`XXXX-XXXX`) and a link to `https://github.com/login/device` appear.
+2. Open the link, enter the code, authorize the app. Back on Scryfix, within a few seconds:
+   "Connected as {you}". The authorization page on GitHub named **Scryfix's** OAuth App and asked
+   for access to public repositories only.
+3. Reload the page and come back to a review screen: still connected, no new code asked.
+4. Start a sign-in and click "Cancel": the code disappears, no error is shown, and in the network
+   tab the requests to the relay stop.
+5. Start a sign-in, then click "Start a new report": requests to the relay stop too.
+6. Start a sign-in, go offline for ~10 seconds, go back online, then authorize on GitHub: the
+   sign-in still completes.
+7. Start a sign-in and click "Cancel" on GitHub's authorization page: "Sign-in was denied on
+   GitHub." and the button is back.
+8. In the production build's console: no CSP violation when the relay is called.
+9. Relay, from a terminal — each must be refused and none may reach GitHub with your values:
+   a POST to `/login/device/code` without an `Origin` header (403); with the right `Origin` and a
+   body `client_id=other&scope=repo` (answers, but GitHub's authorization page for the returned
+   code still shows Scryfix's app and public-repository access); a POST to any other path (404).
+
+### Multi-card reports
+
+_Last change: first version — several cards in one pull request (PR #9)._
+
+Use two or three cards with the same problem (e.g. the same card missing its image in several sets).
+
+1. Finish the wizard for the first card. On the review screen, click "Add another card to this
+   report": you are back on the card lookup, under "Multi-card report: 1 card queued…".
+2. Look up the second card. Its known reports are checked like for any card, but the kind of
+   problem is not asked again ("Same kind of problem as the other cards of this report: …",
+   button "Continue"). "Back" returns to the lookup and the first card is still queued.
+3. In the wizard, the description and the external links are already filled with the first card's;
+   the language, fix files and evidence are empty.
+4. The review screen says "Multi-card report: 1 other card queued (…) — all submitted together in
+   one pull request." Add a third card the same way, or submit.
+5. Submit. One PR is opened: its title is "[type] N cards: name, name…", its body has one section
+   per card, it has **one commit**, and its files sit in one `reports/{set}/{number}/` folder per
+   card. The `validate` check is green.
+6. While the submission is running, "Add another card to this report" is disabled.
+7. Look any of the cards up again — including the second or third, right away and again after the
+   next daily snapshot: the PR is listed as "Open PR" for each of them.
+8. On the stats dashboard the PR is one row: the first card, followed by "+ N more cards".
+9. Start a batch, queue one card, then "Discard queued cards": the page is back to a plain lookup,
+   and the next card asks for the kind of problem again.
+10. "Download report (.zip)" on a batch only contains the card on screen — known limitation.
+
+### Anti-spam gates
+
+_Last change: first version — minimum wizard duration, minimum delay between two reports (PR #5)._
+
+10. Go through the wizard as fast as you can (under a minute from "Report an issue with this
+    printing") and submit. "That was quick! … you can submit in {N}s." is shown, with no "Error
+    details" under it, and no PR is opened. Wait out the time and submit again: it goes through.
+11. Right after that successful submit, click "Start a new report", take more than a minute over the
+    wizard, and submit within five minutes of the first. "You've just submitted a report — please
+    wait {N}m before sending another." No PR is opened. The wait shown is never more than 5m.
+12. Same as step 11 but in another browser (or after clearing site data), signed in with the same
+    account: still blocked — the delay is also read from your PRs on GitHub.
+13. Open an ordinary code PR on the repo with the same account, then submit a report: **not**
+    blocked — only report PRs count.
 
 ## 5. Report-PR validation and other workflows (CI)
 
@@ -208,7 +339,7 @@ With at least one complete and one incomplete test PR open from section 4:
    test PR opened today counts, the older ones don't. `open-reports.json` is fetched from
    `raw.githubusercontent.com`.
 10. Run the "Stats Snapshot" workflow by hand (Actions → Stats Snapshot → Run workflow). When it has
-    pushed, `open-reports.json` on the **`stats` branch** lists your test PRs with their `report_path`, and a
+    pushed, `open-reports.json` on the **`stats` branch** lists your test PRs with their `report_path` and `report_paths` (every report of a multi-card PR), and a
     reload of the dashboard makes exactly one `api.github.com` request.
     The run adds one commit to the `stats` branch and **none to `main`** (#21).
 11. Rate-limit fallback: in dev tools, block requests to `api.github.com` (network request

@@ -78,4 +78,14 @@ describe('validateReport', () => {
     expect((await validateReport({ ...validReport(), created_at: '2026-08-07' })).valid).toBe(false)
     expect((await validateReport({ ...validReport(), created_at: '2026-08-07T10:00:00+02:00' })).valid).toBe(true)
   })
+
+  it('requires an unlisted report to name its set and folder key, and a listed one to leave them null', async () => {
+    const base = validReport()
+    const unlisted = { is_unlisted: true, set_code: 'woe', collector_number_hash: '0a1b2c3d' }
+    expect((await validateReport({ ...base, unlisted })).valid).toBe(true)
+    expect((await validateReport({ ...base, unlisted: { ...unlisted, set_code: null } })).valid).toBe(false)
+    expect((await validateReport({ ...base, unlisted: { ...unlisted, set_code: '' } })).valid).toBe(false)
+    expect((await validateReport({ ...base, unlisted: { ...unlisted, collector_number_hash: 'unknown' } })).valid).toBe(false)
+    expect((await validateReport({ ...base, unlisted: { ...unlisted, is_unlisted: false } })).valid).toBe(false)
+  })
 })

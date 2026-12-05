@@ -1,0 +1,5 @@
+// Types for worker.js, so the tests in scryfix/scripts/relay/ can import it.
+declare const worker: {
+  fetch(request: Request, env: { ALLOWED_ORIGIN?: string; GITHUB_CLIENT_ID?: string }): Promise<Response>
+}
+export default worker

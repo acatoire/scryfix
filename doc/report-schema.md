@@ -32,7 +32,7 @@ source of truth for the *what*.
   `import Ajv2020 from 'ajv/dist/2020'` added ~37KB gzip to the main bundle for every visitor, most of whom never submit
   a report. Compiling the validator on every call (instead of caching the compiled function at module scope) is a small,
   one-time cost per submit attempt — not a hot path, so this trade favors bundle size.
-- **Wired into `WizardSummary.tsx`'s `handleSubmit()`**, *before* `submitReport()` is ever called. A failing validation
+- **Wired into `WizardSummary.tsx`'s `handleSubmit()`**, *before* `submitReports()` is ever called (every report of a multi-card batch is validated). A failing validation
   shows the same error+"Error details" accordion UI used for a GitHub API failure (see `src/lib/github.ts`'s
   `describeGitHubError`), listing every ajv error message — but the report never reaches the network. This is a
   bug-catcher, not a user-facing validation step: if it ever fires for a real user, that means `buildReport()` produced
@@ -62,6 +62,7 @@ Per the original ask for this file: *"will be updated when a new field is added 
 |------------------|-----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `1.0`            | Phase 1–2 | Initial schema per `doc/project-plan.md` §6, plus `incomplete`/`missing` (Phase 1 item 3.1 — lets a report ship without a required `fix_files` entry, flagged for the community to complete later; see `ai/decisions.md`). Formalized into `schema/report.schema.json` + `validateReport.ts` in Phase 2 item 3. |
 | `1.0` (tightened) | 2026-12 | No field added or removed, so the version is unchanged: `created_at` must be an ISO 8601 date-time, and `card.scryfall_url`, `external_refs[].url` and url-attachment `value` must be absolute `http(s)` links without whitespace (`$defs/httpUrl`). Patterns rather than `format:` keywords, to avoid pulling in `ajv-formats`. Both reports open at the time validated unchanged. The wizard enforces the same rule at input (`src/wizard/url.ts`). |
+| `1.0` (unlisted rule) | 2026-12 | Still no field added or removed. When `unlisted.is_unlisted` is `true`, `set_code` must be a set code (`^[a-z0-9]+$`) and `collector_number_hash` an 8-hex-digit key; when `false`, both must be `null`. `collector_number_hash` is the folder key of an unlisted printing — a hash of card name, set code, **normalized** collector number and language (`unlistedKey()` in `buildReport.ts`), not of the collector number alone. For an unlisted report, `card` describes the *sibling* printing the report was started from, not the missing one. |
 
 ## Related docs
 

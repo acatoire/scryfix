@@ -230,6 +230,16 @@ describe('API calls', () => {
     })
   })
 
+  it('fetches a set by its trimmed, lower-cased code', async () => {
+    const { getSet } = await freshScryfall()
+    const set = { code: 'woe', name: 'Wilds of Eldraine', set_type: 'expansion' }
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(set))
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(await getSet(' WOE ')).toEqual(set)
+    expect(fetchMock).toHaveBeenCalledWith('https://api.scryfall.com/sets/woe', expect.anything())
+  })
+
   it('reports a non-JSON error page by its HTTP status instead of a parse failure', async () => {
     const { ScryfallApiError, searchCards } = await freshScryfall()
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(htmlResponse(503)))

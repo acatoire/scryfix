@@ -270,6 +270,37 @@ export function describeGitHubError(err: unknown): GitHubErrorInfo {
   return { message: 'Could not submit to GitHub.', detail: String(err) }
 }
 
+// When this account last opened a *report* PR on the upstream repo — feeds the "minimum delay
+// between submissions" gate (doc/project-plan.md §4.2). Null when none is found.
+// The plain PR list, not the Search API: search is eventually consistent and routinely doesn't
+// know yet about a PR opened a minute ago, which is exactly the case the gate exists for. Signed in,
+// because the user is by the time they submit — the anonymous quota is shared per IP. Only the 100
+// most recent PRs are looked at; that covers any five-minute window by a wide margin.
+export async function getLastReportDate(
+  auth: GitHubAuth,
+  upstream: GitHubTarget,
+  username: string,
+): Promise<string | null> {
+  const { data } = await octokitFor(auth).pulls.list({
+    owner: upstream.owner,
+    repo: upstream.repo,
+    state: 'all',
+    sort: 'created',
+    direction: 'desc',
+    per_page: 100,
+  })
+  const login = username.toLowerCase()
+  // Report PRs are titled `[error_type] …` (see submitReport) — an ordinary code PR by a maintainer
+  // must not make them wait to report a card.
+  const last = data.find((pr) => pr.user?.login.toLowerCase() === login && pr.title.startsWith('['))
+  return last?.created_at ?? null
+}
+
+export interface SubmittedReport {
+  report: Report
+  files: { path: string; file: File }[]
+}
+
 export interface SubmitReportInput {
   auth: GitHubAuth
   upstream: GitHubTarget
@@ -277,40 +308,74 @@ export interface SubmitReportInput {
   files: { path: string; file: File }[]
 }
 
+export interface SubmitReportsInput {
+  auth: GitHubAuth
+  upstream: GitHubTarget
+  reports: SubmittedReport[]
+}
+
 export interface SubmitReportResult {
   prUrl: string
   prNumber: number
 }
 
-export async function submitReport({
-  auth,
-  upstream,
-  report,
-  files,
-}: SubmitReportInput): Promise<SubmitReportResult> {
+function prTitleFor(reports: Report[]): string {
+  const first = reports[0]
+  if (reports.length === 1) {
+    return `[${first.error_type}] ${first.card.name} (${first.card.set.toUpperCase()} #${first.card.collector_number})`
+  }
+  const names = [...new Set(reports.map((r) => r.card.name))]
+  const summary = names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')}…`
+  return `[${first.error_type}] ${reports.length} cards: ${summary}`
+}
+
+const MAX_PR_BODY_LENGTH = 60000
+
+// Multi-card reports: one PR that touches one report folder per card (decision in ai/decisions.md).
+export function buildBatchPrBody(reports: Report[]): string {
+  if (reports.length === 1) return buildPrBody(reports[0])
+  const intro = `This PR bundles **${reports.length} reports** of the same underlying issue.`
+  const full = [intro, ...reports.flatMap((report) => ['', '---', '', buildPrBody(report)])].join('\n')
+  if (full.length <= MAX_PR_BODY_LENGTH) return full
+  // GitHub rejects a PR body over 65536 characters. Everything is in the report files anyway, so a
+  // batch too large to describe in full gets one line per report instead.
+  return [
+    intro,
+    '',
+    ...reports.map(
+      (report) =>
+        `- ${report.card.name} (${report.card.set.toUpperCase()} #${report.card.collector_number}) — \`${reportBasePath(report)}/${report.report_id}.json\``,
+    ),
+  ].join('\n')
+}
+
+export async function submitReports({ auth, upstream, reports }: SubmitReportsInput): Promise<SubmitReportResult> {
+  if (reports.length === 0) throw new GitHubClientError('Nothing to submit.')
   const octokit = octokitFor(auth)
 
   const fork = await ensureFork(octokit, upstream)
   const { branch: baseBranch, sha } = await getDefaultBranchSha(octokit, fork)
-  const branch = report.report_id
+  const branch = reports[0].report.report_id
 
-  const basePath = reportBasePath(report)
-  const commitFiles = [
-    {
+  // Every card of a multi-card report goes into the same single commit: the PR is either whole or
+  // not there at all.
+  const commitFiles: { path: string; base64Content: string }[] = []
+  for (const { report, files } of reports) {
+    const basePath = reportBasePath(report)
+    commitFiles.push({
       path: `${basePath}/${report.report_id}.json`,
       base64Content: stringToBase64(JSON.stringify(report, null, 2)),
-    },
-  ]
-  for (const { path, file } of files) {
-    commitFiles.push({ path: `${basePath}/${path}`, base64Content: await fileToBase64(file) })
+    })
+    for (const { path, file } of files) {
+      commitFiles.push({ path: `${basePath}/${path}`, base64Content: await fileToBase64(file) })
+    }
   }
-  const commitSha = await createReportCommit(
-    octokit,
-    fork,
-    sha,
-    commitFiles,
-    `Add report ${report.report_id} for ${report.card.name}`,
-  )
+  const first = reports[0].report
+  const message =
+    reports.length === 1
+      ? `Add report ${first.report_id} for ${first.card.name}`
+      : `Add ${reports.length} reports (${first.error_type}), starting with ${first.card.name}`
+  const commitSha = await createReportCommit(octokit, fork, sha, commitFiles, message)
   await pointBranchAt(octokit, fork, branch, commitSha)
 
   const pr = await openPullRequest(
@@ -319,8 +384,38 @@ export async function submitReport({
     fork,
     baseBranch,
     branch,
-    `[${report.error_type}] ${report.card.name} (${report.card.set.toUpperCase()} #${report.card.collector_number})`,
-    buildPrBody(report),
+    prTitleFor(reports.map((r) => r.report)),
+    buildBatchPrBody(reports.map((r) => r.report)),
   )
   return { prUrl: pr.url, prNumber: pr.number }
+}
+
+export function submitReport({ auth, upstream, report, files }: SubmitReportInput): Promise<SubmitReportResult> {
+  return submitReports({ auth, upstream, reports: [{ report, files }] })
+}
+
+// "+1" on an open report PR (doc/project-plan.md §4.4): a 👍 reaction plus an optional short
+// comment — no new file, no new PR.
+export async function confirmOpenReport(
+  auth: GitHubAuth,
+  upstream: GitHubTarget,
+  prNumber: number,
+  comment: string,
+): Promise<void> {
+  const octokit = octokitFor(auth)
+  await octokit.reactions.createForIssue({
+    owner: upstream.owner,
+    repo: upstream.repo,
+    issue_number: prNumber,
+    content: '+1',
+  })
+  const trimmed = comment.trim()
+  if (trimmed) {
+    await octokit.issues.createComment({
+      owner: upstream.owner,
+      repo: upstream.repo,
+      issue_number: prNumber,
+      body: trimmed,
+    })
+  }
 }

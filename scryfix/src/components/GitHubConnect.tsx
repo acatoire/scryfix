@@ -1,17 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Octokit } from '@octokit/rest'
+import {
+  getDeviceFlowConfig,
+  pollForToken,
+  requestDeviceCode,
+  type DeviceCode,
+  type DeviceFlowConfig,
+} from '../lib/deviceFlow'
 import { getGitHubAuth } from '../lib/githubAuth'
 
 interface GitHubConnectProps {
   onConnected: (username: string) => void
 }
 
-function GitHubConnect({ onConnected }: GitHubConnectProps) {
-  const [token, setToken] = useState('')
-  // Starts as "checking" only when there is a token to check: a reload within the same tab keeps
-  // the token in sessionStorage, and asking for it again would make storing it pointless.
-  const [checking, setChecking] = useState(() => Boolean(getGitHubAuth().getToken()))
-  const [error, setError] = useState<string | null>(null)
+// A reload within the same tab keeps the token in sessionStorage, and asking to sign in again
+// would make storing it pointless: check the stored token once on mount, whichever sign-in form is
+// shown. Returns true while that check is running (only when there is a token to check).
+function useRestoredSession(onConnected: (username: string) => void): boolean {
+  const [restoring, setRestoring] = useState(() => Boolean(getGitHubAuth().getToken()))
 
   useEffect(() => {
     const stored = getGitHubAuth().getToken()
@@ -27,7 +33,7 @@ function GitHubConnect({ onConnected }: GitHubConnectProps) {
         getGitHubAuth().setToken(null)
       })
       .finally(() => {
-        if (!cancelled) setChecking(false)
+        if (!cancelled) setRestoring(false)
       })
     return () => {
       cancelled = true
@@ -36,12 +42,105 @@ function GitHubConnect({ onConnected }: GitHubConnectProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  return restoring
+}
+
+// Real sign-in (doc/project-plan.md §4.1): show a code + link, poll GitHub through the CORS relay
+// until the user authorizes. Only used once VITE_GITHUB_CLIENT_ID / VITE_CORS_RELAY_URL are set.
+function DeviceFlowConnect({ config, onConnected }: GitHubConnectProps & { config: DeviceFlowConfig }) {
+  const [code, setCode] = useState<DeviceCode | null>(null)
+  const [starting, setStarting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const restoring = useRestoredSession(onConnected)
+  // The sign-in in progress, if any. Aborted on Cancel and when the component goes away —
+  // otherwise the polling loop would keep calling the relay every few seconds for up to 15 minutes
+  // after the user left the screen.
+  const attempt = useRef<AbortController | null>(null)
+
+  useEffect(() => () => attempt.current?.abort(), [])
+
+  async function handleStart() {
+    const controller = new AbortController()
+    attempt.current = controller
+    setStarting(true)
+    setError(null)
+    try {
+      const deviceCode = await requestDeviceCode(config, fetch, controller.signal)
+      if (controller.signal.aborted) return
+      setCode(deviceCode)
+      const token = await pollForToken(config, deviceCode, { signal: controller.signal })
+      const { data: user } = await new Octokit({ auth: token }).users.getAuthenticated()
+      if (controller.signal.aborted) return
+      getGitHubAuth().setToken(token)
+      onConnected(user.login)
+    } catch (err) {
+      // Cancelled by the user or by unmounting: nothing to report.
+      if (controller.signal.aborted) return
+      setCode(null)
+      setError(err instanceof Error ? err.message : 'Could not sign in to GitHub.')
+    } finally {
+      if (attempt.current === controller) {
+        attempt.current = null
+        setStarting(false)
+      }
+    }
+  }
+
+  function handleCancel() {
+    attempt.current?.abort()
+    attempt.current = null
+    setCode(null)
+    setStarting(false)
+  }
+
+  return (
+    <div className="github-connect">
+      {code ? (
+        <p>
+          Go to{' '}
+          <a href={code.verificationUri} target="_blank" rel="noreferrer">
+            {code.verificationUri}
+          </a>{' '}
+          and enter the code <strong>{code.userCode}</strong>. Waiting for you to authorize…{' '}
+          <button type="button" className="wizard-link-button" onClick={handleCancel}>
+            Cancel
+          </button>
+        </p>
+      ) : (
+        <p className="github-connect-hint">Sign in with GitHub to submit your report as a pull request.</p>
+      )}
+      {error && <p className="wizard-error">{error}</p>}
+      {!code && (
+        <button type="button" onClick={() => void handleStart()} disabled={starting || restoring}>
+          {restoring ? 'Checking…' : 'Sign in with GitHub'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function GitHubConnect({ onConnected }: GitHubConnectProps) {
+  const deviceFlowConfig = getDeviceFlowConfig()
+  return deviceFlowConfig ? (
+    <DeviceFlowConnect config={deviceFlowConfig} onConnected={onConnected} />
+  ) : (
+    <PatConnect onConnected={onConnected} />
+  )
+}
+
+function PatConnect({ onConnected }: GitHubConnectProps) {
+  const [token, setToken] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const restoring = useRestoredSession(onConnected)
+  const checking = submitting || restoring
+
   async function handleConnect(event: React.FormEvent) {
     event.preventDefault()
     // Trimmed once and used everywhere: a copy-pasted token often carries a trailing newline or
     // space, which GitHub rejects as bad credentials.
     const cleanToken = token.trim()
-    setChecking(true)
+    setSubmitting(true)
     setError(null)
     try {
       const { data: user } = await new Octokit({ auth: cleanToken }).users.getAuthenticated()
@@ -50,7 +149,7 @@ function GitHubConnect({ onConnected }: GitHubConnectProps) {
     } catch {
       setError('GitHub did not accept that token — check that it was copied whole and has not expired.')
     } finally {
-      setChecking(false)
+      setSubmitting(false)
     }
   }
 

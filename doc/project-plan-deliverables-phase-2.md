@@ -12,8 +12,8 @@ wizard already shipped in Phase 1.
    (Since moved from the Contents API to the git data API, so a report is one commit — see `ai/decisions.md`.)
    (`src/lib/github.ts` — `submitReport()` orchestrates fork → branch → commit report.json + files → PR.
    Wired into `WizardSummary` via `src/components/GitHubConnect.tsx` — "Connect GitHub" (verifies the
-   PAT, sets `reporter.github_username`) then "Submit as GitHub PR". Anti-spam gates from §4.2 (item 2
-   below) aren't enforced yet, so this can already open a PR with no delay/duration check.
+   PAT, sets `reporter.github_username`) then "Submit as GitHub PR". Anti-spam gates from §4.2 are
+   enforced before the submit — see item 4 below.
    `UPSTREAM_REPO` in `github.ts` points at `acatoire/scryfix` — reports live in a `/reports` folder
    inside the app's own repo, not a separate data repo; see `ai/decisions.md`.)
 2. - [x] **Stats dashboard page** — a simple read-only page (built on the same static site) showing, over time:
@@ -48,10 +48,17 @@ wizard already shipped in Phase 1.
    (`scryfix/schema/report.schema.json` — one JSON Schema (draft 2020-12) for every wizard;
    `additionalProperties: false` on everything except the deliberately-open `details` bag, so
    `src/report/types.ts` and the schema must be edited together. `src/report/validateReport.ts`
-   validates before every submit (`WizardSummary.handleSubmit`, before `submitReport()`) — lazy-loads
+   validates before every submit (`WizardSummary.handleSubmit`, before `submitReports()`) — lazy-loads
    `ajv/dist/2020` the same way `jszip` is lazy-loaded, to keep it out of the main bundle. Concept,
    version-history table, and the "how to evolve it" process: `doc/report-schema.md`.)
-4. - [ ] Anti-spam checks from §4.2 (minimum wizard duration, minimum delay between submissions per account).
+4. - [x] Anti-spam checks from §4.2 (minimum wizard duration, minimum delay between submissions per account).
+
+   (`src/lib/antiSpam.ts` — 60s minimum wizard duration (clock starts at the first card's
+   confirmation, kept across a multi-card batch) and 5min minimum between two report PRs of one account, checked in
+   `WizardSummary.handleSubmit` before validation/submit. The last report's date is the later of what
+   this browser recorded (`localStorage`) and what GitHub lists (`getLastReportDate()` in `github.ts` —
+   the signed-in PR list, not the Search API, which lags behind a PR opened a minute ago). A failed
+   lookup does not block submitting — soft client-side gate only.)
 
    Pulled via the GitHub API (Search API for PR counts, Contents/Trees API or a small scheduled GitHub Action that
    snapshots repo size into a tracked JSON file, since size isn't directly queryable per-commit via the REST API alone).

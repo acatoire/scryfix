@@ -5,7 +5,7 @@ import { missingImageLanguageWizard } from '../wizard/wizards/missingImageLangua
 import { otherWizard } from '../wizard/wizards/other'
 import { unlistedPrintingWizard } from '../wizard/wizards/unlistedPrinting'
 import { wrongImageLanguageWizard } from '../wizard/wizards/wrongImageLanguage'
-import { buildReport, unlistedKey } from './buildReport'
+import { buildReport, normalizeCollectorNumber, unlistedKey } from './buildReport'
 
 const card: ScryfallCard = {
   id: 'abc-123',
@@ -78,6 +78,21 @@ describe('buildReport', () => {
     expect(report.evidence).toEqual([{ type: 'image', path: 'report-1_evidence_1.png' }])
   })
 
+  it("names a file after its sniffed format, not after the name it was uploaded with", () => {
+    const upload = new File(['data'], 'IMG_1234.PNG', { type: 'image/png' })
+    const attachments: Attachment[] = [
+      { id: 'a1', value: { kind: 'file', file: upload, previewUrl: 'blob:a1', format: 'jpeg' } },
+    ]
+    const { report } = buildReport({ ...baseInput, answers: { fix_files: attachments } })
+    expect(report.fix_files[0]).toMatchObject({ path: 'report-1_fix_1.jpg' })
+  })
+
+  it('lower-cases the extension when no sniffed format is available', () => {
+    const attachments = [fileAttachment('f1', 'IMG_1234.JPG', 'image/jpeg')]
+    const { report } = buildReport({ ...baseInput, answers: { fix_files: attachments } })
+    expect(report.fix_files[0]).toMatchObject({ path: 'report-1_fix_1.jpg' })
+  })
+
   it('falls back to .png for a file with no extension and an unrecognized mime type', () => {
     const attachments = [fileAttachment('f1', 'noext', 'application/octet-stream')]
     const { report } = buildReport({ ...baseInput, answers: { fix_files: attachments } })
@@ -108,6 +123,19 @@ describe('buildReport', () => {
     })
     expect(report.incomplete).toBe(true)
     expect(report.missing).toEqual(['fix_files'])
+  })
+
+  it('does not call a step missing when it was skipped but has attachments after all', () => {
+    const { report } = buildReport({
+      ...baseInput,
+      answers: {
+        fix_files: [{ id: 'a', value: { kind: 'url', url: 'https://example.com/fix.png' } }],
+      },
+      skipped: { fix_files: true },
+    })
+    expect(report.incomplete).toBe(false)
+    expect(report.missing).toEqual([])
+    expect(report.fix_files).toHaveLength(1)
   })
 
   it('is not incomplete when nothing was skipped', () => {
@@ -147,9 +175,17 @@ describe('buildReport — other wizards', () => {
       set_code: 'woe',
       collector_number_hash: unlistedKey('Cold-Eyed Selkie', 'woe', '999', 'fr'),
     })
-    expect(report.details).toMatchObject({ set_code: ' WOE ', collector_number: '999' })
+    expect(report.details).toMatchObject({ set_code: 'WOE', collector_number: '999' })
     expect(unlistedKey('a', 'b', 'c', 'd')).toMatch(/^[0-9a-f]{8}$/)
     expect(unlistedKey('a', 'b', 'c', 'd')).not.toBe(unlistedKey('a', 'b', '', 'd'))
+    // One printing, written five ways, must be one folder.
+    const key = unlistedKey('Cold-Eyed Selkie', 'woe', '287', 'fr')
+    for (const spelling of ['#287', '0287', '287/350', ' 287 ', '287 / 350']) {
+      expect(unlistedKey('Cold-Eyed Selkie', 'woe', spelling, 'fr')).toBe(key)
+    }
+    expect(unlistedKey('Cold-Eyed Selkie', 'woe', '288', 'fr')).not.toBe(key)
+    expect(normalizeCollectorNumber('000')).toBe('0')
+    expect(normalizeCollectorNumber('A-012')).toBe('a-012')
   })
 
   it('falls back to the card language and empty number for unlisted', () => {

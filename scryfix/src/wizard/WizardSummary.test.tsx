@@ -3,8 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeCard } from '../test-utils/scryfallFixtures'
 import { downloadReportZip } from '../report/downloadReportZip'
-import { GitHubClientError, UPSTREAM_REPO, submitReport } from '../lib/github'
-import { getLastPullRequestDate } from '../lib/githubRead'
+import { GitHubClientError, UPSTREAM_REPO, getLastReportDate, submitReport } from '../lib/github'
 import { validateReport } from '../report/validateReport'
 import type { Attachment } from './types'
 import WizardSummary from './WizardSummary'
@@ -19,14 +18,13 @@ vi.mock('../report/downloadReportZip', () => ({
 vi.mock('../lib/github', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/github')>()),
   submitReport: vi.fn(),
+  getLastReportDate: vi.fn().mockResolvedValue(null),
 }))
 
-vi.mock('../lib/githubRead', () => ({
-  getLastPullRequestDate: vi.fn().mockResolvedValue(null),
-}))
+const { mockSetToken } = vi.hoisted(() => ({ mockSetToken: vi.fn() }))
 
 vi.mock('../lib/githubAuth', () => ({
-  getGitHubAuth: () => ({ getToken: () => null, setToken: vi.fn() }),
+  getGitHubAuth: () => ({ getToken: () => null, setToken: mockSetToken }),
 }))
 
 vi.mock('../report/validateReport', () => ({
@@ -50,6 +48,9 @@ const fixFileAttachment: Attachment = {
 
 describe('WizardSummary', () => {
   beforeEach(() => {
+    // A successful submit is remembered per account (anti-spam delay) — don't let one test's
+    // submission make the next one "too soon".
+    localStorage.clear()
     // Clears call history only (not the default mockResolvedValue set in the vi.mock factories
     // above) — without this, an earlier test's real submitReport/validateReport call still shows
     // up in a later test's .not.toHaveBeenCalled()/toHaveBeenCalledWith assertions.
@@ -64,6 +65,7 @@ describe('WizardSummary', () => {
         answers={{ affected_language: 'fr', description: 'looks wrong' }}
         skipped={{}}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
 
@@ -82,6 +84,7 @@ describe('WizardSummary', () => {
         answers={{ set_code: 'woe', collector_number: '287', affected_language: 'fr' }}
         skipped={{}}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
     expect(screen.getByText('woe')).toBeInTheDocument()
@@ -97,9 +100,32 @@ describe('WizardSummary', () => {
         answers={{ category_hint: 'Type line', description: 'wrong type' }}
         skipped={{}}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
     expect(screen.getByText('Type line')).toBeInTheDocument()
+  })
+
+  it('shows a pasted-link attachment as a link, not as an image', () => {
+    render(
+      <WizardSummary
+        config={missingImageLanguageWizard}
+        card={card}
+        answers={{
+          affected_language: 'fr',
+          fix_files: [fixFileAttachment, { id: 'u1', value: { kind: 'url', url: 'https://example.com/scan.png' } }],
+        }}
+        skipped={{}}
+        onExit={() => {}}
+        startedAt={0}
+      />,
+    )
+
+    expect(screen.getByRole('link', { name: 'https://example.com/scan.png' })).toHaveAttribute(
+      'href',
+      'https://example.com/scan.png',
+    )
+    expect(screen.getAllByRole('img').map((img) => img.getAttribute('src'))).toEqual(['blob:fix'])
   })
 
   it('shows an incomplete banner and per-row tag when a required step was skipped', () => {
@@ -110,6 +136,7 @@ describe('WizardSummary', () => {
         answers={{}}
         skipped={{ fix_files: true }}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
 
@@ -125,6 +152,7 @@ describe('WizardSummary', () => {
         answers={{ fix_files: [fixFileAttachment] }}
         skipped={{}}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
 
@@ -147,6 +175,7 @@ describe('WizardSummary', () => {
         answers={{}}
         skipped={{}}
         onExit={onExit}
+        startedAt={0}
       />,
     )
 
@@ -162,6 +191,7 @@ describe('WizardSummary', () => {
         answers={{ affected_language: 'fr' }}
         skipped={{}}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
 
@@ -181,6 +211,7 @@ describe('WizardSummary', () => {
         answers={{}}
         skipped={{}}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
 
@@ -201,6 +232,7 @@ describe('WizardSummary', () => {
         answers={{ affected_language: 'fr' }}
         skipped={{}}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
 
@@ -218,6 +250,27 @@ describe('WizardSummary', () => {
     )
   })
 
+  it('lets the user disconnect, which forgets the token and brings the connect form back', async () => {
+    render(
+      <WizardSummary
+        config={missingImageLanguageWizard}
+        card={card}
+        answers={{ affected_language: 'fr' }}
+        skipped={{}}
+        onExit={() => {}}
+        startedAt={0}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Fake connect' }))
+    expect(screen.getByText(/Connected as octocat/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Disconnect' }))
+
+    expect(mockSetToken).toHaveBeenCalledWith(null)
+    expect(screen.getByRole('button', { name: 'Fake connect' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Submit as GitHub PR' })).not.toBeInTheDocument()
+  })
+
   it('blocks submission and never calls submitReport when schema validation fails', async () => {
     vi.mocked(validateReport).mockResolvedValueOnce({
       valid: false,
@@ -230,6 +283,7 @@ describe('WizardSummary', () => {
         answers={{}}
         skipped={{}}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
 
@@ -251,6 +305,7 @@ describe('WizardSummary', () => {
         answers={{}}
         skipped={{}}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
 
@@ -269,6 +324,7 @@ describe('WizardSummary', () => {
         answers={{}}
         skipped={{}}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
 
@@ -298,6 +354,7 @@ describe('WizardSummary', () => {
         answers={{}}
         skipped={{}}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
 
@@ -325,13 +382,13 @@ describe('WizardSummary', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Submit as GitHub PR' }))
 
     expect(await screen.findByText(/That was quick/)).toBeInTheDocument()
-    expect(getLastPullRequestDate).not.toHaveBeenCalled()
+    expect(getLastReportDate).not.toHaveBeenCalled()
     expect(validateReport).not.toHaveBeenCalled()
     expect(submitReport).not.toHaveBeenCalled()
   })
 
   it('blocks submission when the account just opened another PR', async () => {
-    vi.mocked(getLastPullRequestDate).mockResolvedValueOnce(new Date().toISOString())
+    vi.mocked(getLastReportDate).mockResolvedValueOnce(new Date().toISOString())
     render(
       <WizardSummary
         config={missingImageLanguageWizard}
@@ -339,6 +396,7 @@ describe('WizardSummary', () => {
         answers={{}}
         skipped={{}}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
 
@@ -346,13 +404,13 @@ describe('WizardSummary', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Submit as GitHub PR' }))
 
     expect(await screen.findByText(/please wait/)).toBeInTheDocument()
-    expect(getLastPullRequestDate).toHaveBeenCalledWith(UPSTREAM_REPO, 'octocat')
+    expect(getLastReportDate).toHaveBeenCalledWith(expect.anything(), UPSTREAM_REPO, 'octocat')
     expect(validateReport).not.toHaveBeenCalled()
     expect(submitReport).not.toHaveBeenCalled()
   })
 
   it('still submits when the last-PR lookup fails', async () => {
-    vi.mocked(getLastPullRequestDate).mockRejectedValueOnce(new Error('rate limited'))
+    vi.mocked(getLastReportDate).mockRejectedValueOnce(new Error('rate limited'))
     vi.mocked(submitReport).mockResolvedValue({ prUrl: 'https://github.com/x/pull/2', prNumber: 2 })
     render(
       <WizardSummary
@@ -361,6 +419,7 @@ describe('WizardSummary', () => {
         answers={{}}
         skipped={{}}
         onExit={() => {}}
+        startedAt={0}
       />,
     )
 
@@ -369,5 +428,25 @@ describe('WizardSummary', () => {
 
     expect(await screen.findByRole('link', { name: 'View the pull request' })).toBeInTheDocument()
     expect(submitReport).toHaveBeenCalledTimes(1)
+  })
+
+  it('blocks a second submission from this browser even when GitHub does not list the first one yet', async () => {
+    vi.mocked(submitReport).mockResolvedValue({ prUrl: 'https://github.com/x/pull/2', prNumber: 2 })
+    const props = { config: missingImageLanguageWizard, card, answers: {}, skipped: {}, onExit: () => {}, startedAt: 0 }
+    const first = render(<WizardSummary {...props} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Fake connect' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Submit as GitHub PR' }))
+    expect(await screen.findByRole('link', { name: 'View the pull request' })).toBeInTheDocument()
+    first.unmount()
+
+    // A new report right after: GitHub's list still answers "nothing" (default mock).
+    render(<WizardSummary {...props} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Fake connect' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Submit as GitHub PR' }))
+
+    expect(await screen.findByText(/please wait/)).toBeInTheDocument()
+    expect(submitReport).toHaveBeenCalledTimes(1)
+    // A "please wait" is not a failure: no empty "Error details" accordion under it.
+    expect(screen.queryByText('Error details')).not.toBeInTheDocument()
   })
 })

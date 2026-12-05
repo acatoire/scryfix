@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ScryfallCard } from '../lib/scryfall'
 import LanguagePreview from './LanguagePreview'
 import AttachmentsStep from './steps/AttachmentsStep'
@@ -27,6 +27,26 @@ function WizardEngine({ config, card, onExit, startedAt }: WizardEngineProps) {
   const [answers, setAnswers] = useState<WizardAnswers>({})
   const [skipped, setSkipped] = useState<Record<string, boolean>>({})
   const [done, setDone] = useState(false)
+
+  // Each uploaded file holds an object URL for its preview, and the browser keeps the file's bytes
+  // alive until that URL is revoked. Removing one attachment revokes its own; this covers every
+  // other way out of the wizard (cancel, "Start a new report", navigating away). A ref, because the
+  // cleanup must see the answers as they are at unmount, not as they were at mount.
+  const answersRef = useRef(answers)
+  useEffect(() => {
+    answersRef.current = answers
+  }, [answers])
+  useEffect(
+    () => () => {
+      for (const value of Object.values(answersRef.current)) {
+        if (!Array.isArray(value)) continue
+        for (const item of value) {
+          if (typeof item === 'object' && item.value.kind === 'file') URL.revokeObjectURL(item.value.previewUrl)
+        }
+      }
+    },
+    [],
+  )
 
   const step = config.steps[stepIndex]
   const isLastStep = stepIndex === config.steps.length - 1
@@ -107,7 +127,9 @@ function WizardEngine({ config, card, onExit, startedAt }: WizardEngineProps) {
                 value={answers[step.id] as Attachment[] | undefined}
                 onChange={(value) => setAttachments(step.id, value)}
               />
-              {canSkipAsIncomplete(step) && (
+              {/* Only offered while the step is empty: "I don't have this" next to an uploaded file
+                  would be a contradiction. */}
+              {canSkipAsIncomplete(step) && ((answers[step.id] as Attachment[] | undefined) ?? []).length === 0 && (
                 <label className="wizard-skip-incomplete">
                   <input
                     type="checkbox"

@@ -205,9 +205,18 @@ describe('submitReport', () => {
     )
   })
 
+  it('fails at once, without retrying, when the ref lookup is refused for another reason', async () => {
+    mockOctokit.git.getRef.mockRejectedValue({ status: 403, message: 'Resource not accessible by personal access token' })
+
+    await expect(
+      submitReport({ auth: authWith('token'), upstream: { owner: 'org', repo: 'scryfix-reports' }, report, files: [] }),
+    ).rejects.toMatchObject({ status: 403 })
+    expect(mockOctokit.git.getRef).toHaveBeenCalledTimes(1)
+  })
+
   it('retries fetching the default branch ref while a new fork is still cloning', async () => {
     mockOctokit.git.getRef
-      .mockRejectedValueOnce(new Error('Not Found'))
+      .mockRejectedValueOnce({ status: 404, message: 'Not Found' })
       .mockResolvedValueOnce({ data: { object: { sha: 'base-sha' } } })
     vi.stubGlobal('setTimeout', (fn: () => void) => {
       fn()

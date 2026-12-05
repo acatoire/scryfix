@@ -383,3 +383,8 @@ Mythic Tools checkbox, no database registry.
 
 Merged reports have no tracking issue yet (still TBD in project-plan §8), so `confirmOpenReport()` only
 handles open PRs (👍 reaction + optional comment).
+
+The token is only known to be good once GitHub accepts a call: `DuplicateCheck` treats "a token is stored"
+as signed in, so a 401 from `confirmOpenReport()` clears the stored token and brings `GitHubConnect` back
+(otherwise a revoked or expired token fails forever with no way to enter another). The reaction is
+idempotent on GitHub's side, the comment is not — hence the in-flight guard on "Send confirmation".

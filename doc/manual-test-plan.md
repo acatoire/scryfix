@@ -145,7 +145,7 @@ Full list of rules: [`report-pr-validation.md`](report-pr-validation.md).
 
 ## 6. Stats dashboard and report view
 
-_Last change: only report PRs are listed; unreadable reports are flagged; report view validates what it loads._
+_Last change: report paths come from the daily snapshot index; rate-limit fallback and message (#13)._
 
 With at least one complete and one incomplete test PR open from section 4:
 
@@ -163,8 +163,20 @@ With at least one complete and one incomplete test PR open from section 4:
    `package.json`). "This file is not a valid Scryfix report." is shown, nothing else is rendered.
 7. Open `#/report` with no parameters. "Missing report location — this link is malformed."
 8. "History" shows the charts (open PRs, images stored, repo size) with one point per day.
-9. Reload the dashboard a few times in a row. If it stops loading with a GitHub rate-limit error,
-   note after how many reloads (known limit, see issue #13).
+9. Open the browser's network tab and reload the dashboard. Count the requests to `api.github.com`:
+   **one** (`/pulls`), plus one `/pulls/{n}/files` per PR opened since the last daily snapshot — a
+   test PR opened today counts, the older ones don't. `stats/open-reports.json` is fetched from
+   `raw.githubusercontent.com`.
+10. Run the "Stats Snapshot" workflow by hand (Actions → Stats Snapshot → Run workflow). When it has
+    pushed, `stats/open-reports.json` on `main` lists your test PRs with their `report_path`, and a
+    reload of the dashboard makes exactly one `api.github.com` request.
+11. Rate-limit fallback: in dev tools, block requests to `api.github.com` (network request
+    blocking) and reload. The table still shows the reports from the snapshot, under a notice
+    "GitHub isn't answering live requests right now — showing the list as of {date}…". A report
+    opened after the snapshot is missing, as the notice says.
+12. Really exhausting the limit (60 reloads within an hour before this change, far more now) should
+    give the same fallback; if the snapshot file is also unreachable, the message is "GitHub's
+    hourly limit for anonymous requests has been reached from your network…".
 
 ## 7. Cleanup
 

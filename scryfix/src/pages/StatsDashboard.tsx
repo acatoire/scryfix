@@ -4,10 +4,14 @@ import TimeSeriesChart from '../components/TimeSeriesChart'
 import { UPSTREAM_REPO } from '../lib/github'
 import {
   findReportJsonPath,
+  getOpenReportsIndex,
   getRawJson,
   getStatsHistory,
+  isRateLimitError,
   listOpenPullRequests,
+  type IndexedPullRequest,
   type OpenPullRequest,
+  type OpenReportsIndex,
   type StatsSnapshot,
 } from '../lib/githubRead'
 import type { Report } from '../report/types'
@@ -34,14 +38,32 @@ function formatBytes(bytes: number): string {
   return `${value.toFixed(1)} ${units[unitIndex]}`
 }
 
+// What the snapshot index already knows about a PR. Matched on the head too, not just the number,
+// so an entry can never be applied to a different branch than the one it was computed for.
+function indexedEntry(index: OpenReportsIndex | null, pr: OpenPullRequest): IndexedPullRequest | undefined {
+  return index?.pullRequests.find(
+    (entry) =>
+      entry.number === pr.number &&
+      entry.headOwner === pr.headOwner &&
+      entry.headRepo === pr.headRepo &&
+      entry.headBranch === pr.headBranch,
+  )
+}
+
 // Resolves to null for a PR that isn't a report at all (a code/doc PR on the app itself, which
 // lives in the same repo) — those don't belong in this table.
-async function loadRow(pr: OpenPullRequest): Promise<PullRequestRow | null> {
+async function loadRow(pr: OpenPullRequest, index: OpenReportsIndex | null): Promise<PullRequestRow | null> {
   let reportPath: string | null
-  try {
-    reportPath = await findReportJsonPath(UPSTREAM_REPO, pr.number)
-  } catch {
-    return { pr, reportPath: null, report: null }
+  const known = indexedEntry(index, pr)
+  if (known) {
+    reportPath = known.reportPath
+  } else {
+    // Only PRs opened since the last snapshot get here — one API request each.
+    try {
+      reportPath = await findReportJsonPath(UPSTREAM_REPO, pr.number)
+    } catch {
+      return { pr, reportPath: null, report: null }
+    }
   }
   if (!reportPath) return null
   try {
@@ -53,6 +75,32 @@ async function loadRow(pr: OpenPullRequest): Promise<PullRequestRow | null> {
   } catch {
     return { pr, reportPath, report: null }
   }
+}
+
+interface LoadedRows {
+  rows: PullRequestRow[]
+  // Set when the live list couldn't be had and the rows come from the snapshot index instead.
+  staleSince: string | null
+}
+
+async function loadRows(): Promise<LoadedRows> {
+  const index = await getOpenReportsIndex(UPSTREAM_REPO)
+  let prs: OpenPullRequest[]
+  let staleSince: string | null = null
+  try {
+    prs = await listOpenPullRequests(UPSTREAM_REPO)
+  } catch (err) {
+    if (!index) throw err
+    prs = index.pullRequests
+    staleSince = index.generatedAt
+  }
+  const loaded = await Promise.all(prs.map((pr) => loadRow(pr, index)))
+  return { rows: loaded.filter((row) => row !== null), staleSince }
+}
+
+function formatSnapshotDate(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 function linkQuery(pr: OpenPullRequest, reportPath: string): string {
@@ -68,17 +116,24 @@ function StatsDashboard() {
   const [rows, setRows] = useState<PullRequestRow[] | null>(null)
   const [history, setHistory] = useState<StatsSnapshot[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [staleSince, setStaleSince] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
 
-    listOpenPullRequests(UPSTREAM_REPO)
-      .then((prs) => Promise.all(prs.map(loadRow)))
+    loadRows()
       .then((loaded) => {
-        if (!cancelled) setRows(loaded.filter((row) => row !== null))
+        if (cancelled) return
+        setRows(loaded.rows)
+        setStaleSince(loaded.staleSince)
       })
-      .catch(() => {
-        if (!cancelled) setError('Could not load open pull requests from GitHub.')
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setError(
+          isRateLimitError(err)
+            ? "GitHub's hourly limit for anonymous requests has been reached from your network — try again in a little while."
+            : 'Could not load open pull requests from GitHub.',
+        )
       })
 
     getStatsHistory(UPSTREAM_REPO).then((data) => {
@@ -101,7 +156,13 @@ function StatsDashboard() {
       {error && <p className="wizard-error">{error}</p>}
 
       <h2>Open reports</h2>
-      {rows === null ? (
+      {staleSince && (
+        <p className="stats-stale-notice">
+          GitHub isn't answering live requests right now — showing the list as of {formatSnapshotDate(staleSince)}.
+          Reports opened since then are missing.
+        </p>
+      )}
+      {error ? null : rows === null ? (
         <p>Loading open pull requests…</p>
       ) : rows.length === 0 ? (
         <p>No open reports right now.</p>

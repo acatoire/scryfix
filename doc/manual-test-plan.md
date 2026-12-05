@@ -38,7 +38,7 @@ and delete its branch on your fork when you are done (section 7).
 
 ## 1. Card lookup
 
-_Last change: initial version._
+_Last change: all printings loaded past the first page; hint when a search has more matches than shown (#15)._
 
 1. Open the app. The page shows "Look up a card to start reporting a data error on Scryfall." and a
    search box.
@@ -49,8 +49,13 @@ _Last change: initial version._
 4. Paste a Scryfall URL with a language segment (e.g. `.../card/war/184/fr/...`). The French printing
    is shown.
 5. Search for gibberish (`zzzzqqqq`). "No matching cards found." — no error, nothing in the console.
-6. Click "Look up a different card". The search box is back.
-7. Click "Report an issue with this printing". The wizard starts and names the card, set and
+6. Search a very common word (`dragon`). The list is preceded by "Showing the first 175 of {N}
+   matching cards — refine your search if yours isn't listed."
+7. Look up a basic land (`Forest`) and pick any printing. After a few seconds the set-version
+   dropdown holds several hundred printings, newest first, including sets from the 1990s (before
+   this change it stopped at 175). Nothing in the console, no 429 in the network tab.
+8. Click "Look up a different card". The search box is back.
+9. Click "Report an issue with this printing". The wizard starts and names the card, set and
    collector number at the top.
 
 ## 2. Wizard steps

@@ -228,6 +228,58 @@ describe('API calls', () => {
     expect(prints.map((p) => p.id)).toEqual(['new', 'old'])
   })
 
+  it('follows next_page so a card with more than one page of prints is complete and fully sorted', async () => {
+    const { getCardPrints } = await freshScryfall()
+    const p1 = { ...cardFixture, id: 'p1', released_at: '2001-01-01' }
+    const p2 = { ...cardFixture, id: 'p2', released_at: '2024-01-01' }
+    const p3 = { ...cardFixture, id: 'p3', released_at: '2010-01-01' }
+    const page2 = 'https://api.scryfall.com/cards/search?q=x&page=2'
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ object: 'list', has_more: true, next_page: page2, data: [p1] }))
+      .mockResolvedValueOnce(jsonResponse({ object: 'list', has_more: false, data: [p2, p3] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const prints = await getCardPrints(cardFixture)
+
+    expect(fetchMock).toHaveBeenNthCalledWith(2, page2, expect.anything())
+    expect(prints.map((p) => p.id)).toEqual(['p2', 'p3', 'p1'])
+  })
+
+  it('does not follow a next_page that points away from the Scryfall API', async () => {
+    const { getCardPrints } = await freshScryfall()
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({ object: 'list', has_more: true, next_page: 'https://evil.example/x', data: [cardFixture] }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(await getCardPrints(cardFixture)).toHaveLength(1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops after a capped number of pages when a list never ends', async () => {
+    const { getCardPrints } = await freshScryfall()
+    vi.useFakeTimers()
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        object: 'list',
+        has_more: true,
+        next_page: 'https://api.scryfall.com/cards/search?q=x&page=next',
+        data: [cardFixture],
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    try {
+      const pending = getCardPrints(cardFixture)
+      await vi.runAllTimersAsync()
+      expect(await pending).toHaveLength(10)
+      expect(fetchMock).toHaveBeenCalledTimes(10)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('fetches languages for the exact set/collector-number and dedupes by lang', async () => {
     const { getCardLanguages } = await freshScryfall()
     const en = { ...cardFixture, id: 'en-1', lang: 'en', collector_number: '2' }

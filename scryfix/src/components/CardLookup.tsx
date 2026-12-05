@@ -16,7 +16,7 @@ type Status =
   | { kind: 'idle' }
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
-  | { kind: 'results'; cards: ScryfallCard[] }
+  | { kind: 'results'; cards: ScryfallCard[]; total: number }
   | { kind: 'card'; card: ScryfallCard; prints: ScryfallCard[]; languages: ScryfallCard[] }
 
 interface CardLookupProps {
@@ -77,7 +77,11 @@ function CardLookup({ onCardConfirmed }: CardLookupProps) {
         if (results.data.length === 1) {
           await showCard(results.data[0])
         } else {
-          setStatus({ kind: 'results', cards: results.data })
+          setStatus({
+            kind: 'results',
+            cards: results.data,
+            total: Math.max(results.total_cards ?? 0, results.data.length),
+          })
         }
       }
     } catch (error) {
@@ -117,7 +121,15 @@ function CardLookup({ onCardConfirmed }: CardLookupProps) {
         (status.cards.length === 0 ? (
           <p>No matching cards found.</p>
         ) : (
-          <CardSearchResults cards={status.cards} onSelect={(card) => void showCard(card)} />
+          <>
+            {status.total > status.cards.length && (
+              <p className="card-lookup-hint">
+                Showing the first {status.cards.length} of {status.total} matching cards — refine your search if
+                yours isn't listed.
+              </p>
+            )}
+            <CardSearchResults cards={status.cards} onSelect={(card) => void showCard(card)} />
+          </>
         ))}
 
       {status.kind === 'card' && (

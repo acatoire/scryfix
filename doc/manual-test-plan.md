@@ -67,7 +67,7 @@ _Last change: collector numbers with special characters; clearer Scryfall error 
 
 ## 2. Wizard steps
 
-_Last change: upload limits and content check (#14)._
+_Last change: links are validated; the "incomplete" box only shows while the step is empty (#17, #18)._
 
 Wizard: "Missing image for a specific language", 5 steps.
 
@@ -83,14 +83,21 @@ Wizard: "Missing image for a specific language", 5 steps.
 8. Select `good.jpg` and `fake.png` together in one go. `good.jpg` is added, `fake.png` is listed as
    rejected.
 9. Upload a valid file again. The rejection messages from the previous attempt are gone.
-10. Paste an `https://` link in the URL field and click "Add link". It appears in the list as a link.
-11. "Remove" on an item removes it.
-12. Remove everything, tick "I don't have this yet — submit as incomplete…". "Next" is enabled.
-    Untick it and add `good.png` and `IMG_0001.JPG` again before going on.
-13. **Evidence (optional)** — "Next" is enabled with nothing added. Add one image.
-14. **External references** — add two links, remove one.
-15. **Description** — type a few words. The last step's button reads "Review".
-16. "Back" from any step returns to the previous one with its answers intact. "Cancel" on step 1
+10. Paste an `https://` link in the URL field and click "Add link" (or press Enter). It appears in
+    the list as a link.
+11. Type `see the forum`, then `example.com/page`, then `javascript:alert(1)` and click "Add link"
+    each time. None is added; "Enter a full link, starting with https:// or http://." is shown, your
+    text stays in the field, and the message goes away as soon as you edit it.
+12. Add the same valid link a second time. The list still shows it once.
+13. "Remove" on an item removes it.
+14. Remove everything. The box "I don't have this yet — submit as incomplete…" is visible; tick it:
+    "Next" is enabled. Now add `good.png`: the box **disappears**. Remove the file: the box is back
+    and **unticked**, "Next" is disabled. Add `good.png` and `IMG_0001.JPG` again before going on.
+15. **Evidence (optional)** — "Next" is enabled with nothing added. Add one image.
+16. **External references** — add two links, remove one. Invalid text and duplicates behave as in
+    steps 11–12.
+17. **Description** — type a few words. The last step's button reads "Review".
+18. "Back" from any step returns to the previous one with its answers intact. "Cancel" on step 1
     returns to the card lookup.
 
 ## 3. Review screen and zip download

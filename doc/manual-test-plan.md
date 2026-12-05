@@ -1,0 +1,173 @@
+# Manual test plan
+
+What the automated tests can't cover: the real Scryfall and GitHub APIs, the production CSP, and how
+the pages actually look. Run it before a release, or after a batch of merges that touched one of the
+areas below.
+
+**Keep this file current.** A change that adds or alters something a user can see or do updates the
+matching section here in the same PR. The "Last change" line of each section says what it was last
+updated for, so a stale section is easy to spot.
+
+Mark a step ✅ / ❌ as you go; for a ❌, note what you saw and open an issue.
+
+## 0. Setup
+
+You need:
+
+- A GitHub account with a fork-able view of `acatoire/scryfix`, and a fine-grained personal access
+  token that can write contents and open pull requests on your fork.
+- A few test files (anything will do, these are only examples):
+  - `good.png` and `good.jpg` — ordinary card images, under 10 MB.
+  - `IMG_0001.JPG` — a JPEG with an upper-case extension.
+  - `big.png` — an image over 10 MB.
+  - `fake.png` — a text file renamed to `.png`.
+  - `photo.heic` or `drawing.svg` — an unsupported format.
+
+Two places to test, and they are not equivalent:
+
+| Where | How | Use it for |
+|---|---|---|
+| Local dev | `cd scryfix && pnpm install && pnpm dev` | Quick checks. **No CSP** — a blocked image or request won't show up here. |
+| Production build | `pnpm run build && pnpm run preview`, or the deployed GitHub Pages site | Everything in this plan at least once. The CSP only applies here. |
+
+Keep the browser console open throughout: a CSP violation or an uncaught error there is a ❌ even if
+the page looks fine.
+
+Every submission in section 4 opens a **real pull request** on `acatoire/scryfix`. Close each test PR
+and delete its branch on your fork when you are done (section 7).
+
+## 1. Card lookup
+
+_Last change: initial version._
+
+1. Open the app. The page shows "Look up a card to start reporting a data error on Scryfall." and a
+   search box.
+2. Search a card by name (e.g. `Lightning Bolt`). A list of matching cards appears; pick one. Its
+   preview is shown.
+3. Paste a Scryfall URL of an English printing (e.g. `https://scryfall.com/card/war/184/ajani-the-greathearted`).
+   That exact printing is shown, no result list.
+4. Paste a Scryfall URL with a language segment (e.g. `.../card/war/184/fr/...`). The French printing
+   is shown.
+5. Search for gibberish (`zzzzqqqq`). "No matching cards found." — no error, nothing in the console.
+6. Click "Look up a different card". The search box is back.
+7. Click "Report an issue with this printing". The wizard starts and names the card, set and
+   collector number at the top.
+
+## 2. Wizard steps
+
+_Last change: upload limits and content check (#14)._
+
+Wizard: "Missing image for a specific language", 5 steps.
+
+1. **Language** — pick a language. A preview of that language's printing appears next to the form
+   (or "No image found on Scryfall for this language…"). "Next" works.
+2. **Fix files (required)** — with nothing added, "Next" is disabled.
+3. The hint under the upload row reads "PNG, JPEG, GIF, WebP or AVIF, up to 10.0 MB each."
+4. Upload `good.png`. It appears in the list with a thumbnail and its name. "Next" is enabled.
+5. Upload `big.png`. It is **not** added; a red message names the file, its size and the 10 MB limit.
+6. Upload `fake.png`. Not added; the message says it is not a supported image.
+7. Upload the HEIC or SVG file (you may need to switch the file picker to "All files"). Not added,
+   same message.
+8. Select `good.jpg` and `fake.png` together in one go. `good.jpg` is added, `fake.png` is listed as
+   rejected.
+9. Upload a valid file again. The rejection messages from the previous attempt are gone.
+10. Paste an `https://` link in the URL field and click "Add link". It appears in the list as a link.
+11. "Remove" on an item removes it.
+12. Remove everything, tick "I don't have this yet — submit as incomplete…". "Next" is enabled.
+    Untick it and add `good.png` and `IMG_0001.JPG` again before going on.
+13. **Evidence (optional)** — "Next" is enabled with nothing added. Add one image.
+14. **External references** — add two links, remove one.
+15. **Description** — type a few words. The last step's button reads "Review".
+16. "Back" from any step returns to the previous one with its answers intact. "Cancel" on step 1
+    returns to the card lookup.
+
+## 3. Review screen and zip download
+
+_Last change: pasted links shown as links; file extension follows the real format (#14)._
+
+1. The review screen lists every step with its answer. Uploaded images show as thumbnails; clicking
+   one opens it full size, and it can be closed.
+2. A pasted link in "Fix files" or "Evidence" is shown as a clickable **link**, not as a broken image.
+3. Open "View report.json". In `fix_files`, the uploaded files are named `{report_id}_fix_1.png`,
+   `{report_id}_fix_2.jpg` — lower-case, and `.jpg` for `IMG_0001.JPG`.
+4. Click "Download report (.zip)". The zip contains `report.json` and each uploaded image under the
+   names listed in the json. The images open.
+5. Go through the wizard once more ticking "submit as incomplete" on the fix step. The review screen
+   shows the "Incomplete report" banner and "Not provided — marked incomplete"; `report.json` has
+   `"incomplete": true` and `"missing": ["fix_files"]`.
+
+## 4. Submitting to GitHub
+
+_Last change: one commit per report, built before the branch exists (#14); retry reuses the branch._
+
+1. On the review screen, paste a wrong token and click "Connect GitHub". An error is shown, nothing
+   is submitted.
+2. Paste your real token. "Connected as {your login}." appears, and so does "Submit as GitHub PR".
+3. Click "Submit as GitHub PR" for a report with at least two uploaded images. After a few seconds:
+   "Submitted! View the pull request."
+4. Open the pull request. Check:
+   - title: `[missing_image_language] {Card name} ({SET} #{number})`;
+   - body: card line, Scryfall link, description, evidence/fix links, external references, report id;
+   - **exactly one commit**, "Add report {id} for {card name}";
+   - files: `reports/{set}/{number}/{report_id}.json` plus one file per uploaded image, in that same
+     folder, and nothing else;
+   - the images render in GitHub's diff view.
+5. On your fork, the branch is named after the report id.
+6. Submit an **incomplete** report (no fix file). The PR body carries the "⚠️ Incomplete report" line.
+7. First-time fork: from an account that has never forked the repo, submit a report. It should
+   succeed without a manual retry (the app waits for the fork to be ready).
+8. Retry after a failure: start a submit, cut the network (browser dev tools → offline) before it
+   finishes, wait for the error, go back online and click "Submit as GitHub PR" again. It succeeds,
+   and the PR still has exactly one commit. "Error details" under the error never shows your token.
+
+## 5. Report-PR validation (CI)
+
+_Last change: initial version of the check (#12)._
+
+On each PR opened in section 4, the "Validate report PR" workflow runs (job `validate`).
+
+1. A normal report PR from the app: the `validate` check is green.
+2. An incomplete report PR from the app: green.
+3. A PR that touches no file under `reports/` (any code PR): the check passes quickly without
+   validating anything.
+4. Break a report on purpose — on one of your test branches, edit through GitHub's web UI and push
+   one change at a time; each one must turn the check **red**, with an annotation naming the file:
+   - rename an image so it no longer matches a `value` in the json;
+   - add an extra file to the report folder that the json doesn't list;
+   - replace an image with a text file of the same name;
+   - change `card.set` in the json so it no longer matches the folder;
+   - delete a required field from the json (e.g. `created_at`) — keep this one broken for
+     section 6, step 3;
+   - add a file outside `reports/` (e.g. edit `README.md`) in the same PR.
+5. Undo the change: the check goes back to green.
+
+Full list of rules: [`report-pr-validation.md`](report-pr-validation.md).
+
+## 6. Stats dashboard and report view
+
+_Last change: only report PRs are listed; unreadable reports are flagged; report view validates what it loads._
+
+With at least one complete and one incomplete test PR open from section 4:
+
+1. Open "Stats dashboard". "Open reports" lists the report PRs — and **only** those: ordinary code
+   PRs open on the repo are not in the table.
+2. The complete report shows the "Ready for review" status, the incomplete one "Needs completion".
+3. The PR whose `report.json` lost a required field in section 5 shows "Unreadable report"
+   instead of a card name, and the page does not crash.
+4. Each row's three links work: the PR on GitHub, the report in the app, the report folder on the
+   contributor's branch.
+5. "View in app" on a report from a **fork** (any PR from section 4) loads the report: card details,
+   description, fix images, evidence, external references. Images are displayed, not broken — check
+   this one on the production build.
+6. In the report view URL, change the `path` parameter to a file that is not a report (e.g. a
+   `package.json`). "This file is not a valid Scryfix report." is shown, nothing else is rendered.
+7. Open `#/report` with no parameters. "Missing report location — this link is malformed."
+8. "History" shows the charts (open PRs, images stored, repo size) with one point per day.
+9. Reload the dashboard a few times in a row. If it stops loading with a GitHub rate-limit error,
+   note after how many reloads (known limit, see issue #13).
+
+## 7. Cleanup
+
+1. Close every test pull request you opened (don't merge them).
+2. Delete the matching branches on your fork.
+3. Revoke the personal access token if it was created only for this run.

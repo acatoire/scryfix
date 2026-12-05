@@ -42,14 +42,20 @@ async function fileToBase64(file: File): Promise<string> {
 }
 
 // A freshly-created fork's refs aren't immediately queryable — GitHub clones it in the background
-// after `createFork` returns (202 Accepted, before the clone is done). An already-forked repo skips
-// this entirely (200 OK, ready right away), so most calls never actually retry.
+// after `createFork` returns (202 Accepted, before the clone is done), and answers 404 (or 409,
+// "Git Repository is empty") until it's there. An already-forked repo skips this entirely (200 OK,
+// ready right away), so most calls never actually retry. Anything else — a 401/403 from a bad or
+// under-scoped token, a network failure — is not going to fix itself in five seconds: fail at once.
+function isForkNotReadyError(err: unknown): boolean {
+  return isOctokitLikeError(err) && (err.status === 404 || err.status === 409)
+}
+
 async function withRetry<T>(fn: () => Promise<T>, attempts = 5, delayMs = 1000): Promise<T> {
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       return await fn()
     } catch (err) {
-      if (attempt === attempts) throw err
+      if (attempt === attempts || !isForkNotReadyError(err)) throw err
       await new Promise((resolve) => setTimeout(resolve, delayMs))
     }
   }

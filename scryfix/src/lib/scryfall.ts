@@ -86,15 +86,63 @@ function throttle(bucket: Bucket): Promise<void> {
   return next
 }
 
-async function scryfallFetchUrl<T>(url: string, bucket: Bucket): Promise<T> {
+// How long to wait before the single retry of a 429. `Retry-After` is honoured when the browser
+// lets us read it (it isn't a CORS-safelisted header, so it's often null) and it's short; a long
+// one means Scryfall has locked this client out, and retrying into that only extends it.
+const RATE_LIMIT_DEFAULT_WAIT_MS = 1000
+const RATE_LIMIT_MAX_WAIT_MS = 5000
+
+function retryAfterMs(response: Response): number | null {
+  const header = response.headers?.get('Retry-After')
+  if (!header) return RATE_LIMIT_DEFAULT_WAIT_MS
+  const seconds = Number(header)
+  if (!Number.isFinite(seconds) || seconds < 0) return RATE_LIMIT_DEFAULT_WAIT_MS
+  return seconds * 1000 <= RATE_LIMIT_MAX_WAIT_MS ? seconds * 1000 : null
+}
+
+function httpError(status: number): ScryfallApiError {
+  const details =
+    status === 429
+      ? 'Scryfall is receiving too many requests right now — wait a minute and try again.'
+      : status >= 500
+        ? `Scryfall is having trouble right now (HTTP ${status}) — try again in a moment.`
+        : `Scryfall answered with an unexpected error (HTTP ${status}).`
+  return new ScryfallApiError({ object: 'error', code: 'http_error', status, details })
+}
+
+async function scryfallFetchUrl<T>(url: string, bucket: Bucket, isRetry = false): Promise<T> {
   await throttle(bucket)
   const response = await fetch(url, {
     headers: { Accept: 'application/json' },
   })
-  const body = await response.json()
-  if (!response.ok || body.object === 'error') {
+
+  if (response.status === 429 && !isRetry) {
+    const wait = retryAfterMs(response)
+    if (wait !== null) {
+      await sleep(wait)
+      return scryfallFetchUrl<T>(url, bucket, true)
+    }
+  }
+
+  // A 429 or a 5xx is often served as HTML by the edge, not as Scryfall's JSON error object.
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    if (!response.ok) throw httpError(response.status)
+    throw new ScryfallApiError({
+      object: 'error',
+      code: 'bad_response',
+      status: response.status,
+      details: 'Scryfall sent an answer that could not be read. Please try again.',
+    })
+  }
+
+  const isErrorBody = typeof body === 'object' && body !== null && (body as { object?: unknown }).object === 'error'
+  if (isErrorBody && typeof (body as ScryfallErrorBody).details === 'string') {
     throw new ScryfallApiError(body as ScryfallErrorBody)
   }
+  if (!response.ok || isErrorBody) throw httpError(response.status)
   return body as T
 }
 
@@ -124,9 +172,16 @@ export function parseScryfallUrl(input: string): ParsedScryfallUrl | null {
   const lang = firstSegment && SCRYFALL_LANGUAGE_CODES.has(firstSegment.toLowerCase())
     ? firstSegment.toLowerCase()
     : undefined
+  let decodedNumber: string
+  try {
+    decodedNumber = decodeURIComponent(number)
+  } catch {
+    // A stray `%` that isn't a valid escape — not a URL we can look up.
+    return null
+  }
   return {
     set: set.toLowerCase(),
-    number: decodeURIComponent(number),
+    number: decodedNumber,
     lang,
   }
 }
@@ -196,12 +251,14 @@ export async function getCardPrints(card: ScryfallCard): Promise<ScryfallCard[]>
 
 // All language printings of one specific set + collector number (e.g. every translation of "10e #2").
 export async function getCardLanguages(card: ScryfallCard): Promise<ScryfallCard[]> {
-  const query = `set:${card.set} cn:${card.collector_number} lang:any`
+  // Quoted: an unquoted `cn:2★` (or one with a space) matches nothing at all. A `"` can't be escaped
+  // inside a quoted term, so it is dropped — the exact-match filter below still pins the result.
+  const query = `set:${card.set} cn:"${card.collector_number.replaceAll('"', '')}" lang:any`
   const result = await scryfallFetch<ScryfallList<ScryfallCard>>(
     `/cards/search?q=${encodeURIComponent(query)}&unique=prints`,
     'throttled',
   )
-  // `cn:` matches loosely (e.g. `cn:2` also returns the foil `2★` variant), so pin to an exact match.
+  // Belt and braces — an unquoted `cn:2` used to return the foil `2★` variant too.
   const exact = result.data.filter((printing) => printing.collector_number === card.collector_number)
   const byLang = new Map<string, ScryfallCard>()
   for (const printing of exact.length > 0 ? exact : result.data) {

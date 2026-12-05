@@ -2,6 +2,16 @@
 
 Chronological, most-recent first. Each entry: what was decided/found, why, and where it's implemented.
 
+## Scryfall `cn:` must be quoted; error pages aren't JSON
+
+Checked against the live API (2026-12-05): `set:10e cn:2★` matches **nothing**, `set:10e cn:"2★"`
+matches the card, and `cn:"2"` is an exact match where the unquoted `cn:2` also returned `2★`.
+`getCardLanguages()` therefore always quotes the collector number. Separately, a 429 or 5xx from
+Scryfall's edge is HTML, not the documented JSON error object, so `scryfallFetchUrl()` can't call
+`response.json()` blindly: it now reports those by HTTP status, and retries a 429 exactly once after
+`Retry-After` (when readable — it isn't CORS-safelisted — and at most 5 s; a longer one means a
+lock-out that retrying would only extend).
+
 ## Dashboard: report paths come from a daily index, the live API is only for what's new
 
 `/stats` is anonymous, and anonymous `api.github.com` is 60 requests an hour per IP. Listing PRs is one

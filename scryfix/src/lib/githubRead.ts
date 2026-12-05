@@ -78,3 +78,93 @@ export async function getStatsHistory(upstream: GitHubTarget): Promise<StatsSnap
     return []
   }
 }
+
+// One entry per open PR on the repo — report PRs and ordinary code PRs alike. `reportPath` is null
+// for a PR that carries no report.json, which is what lets the dashboard skip it without asking.
+export interface IndexedPullRequest extends OpenPullRequest {
+  reportPath: string | null
+}
+
+export interface OpenReportsIndex {
+  generatedAt: string
+  pullRequests: IndexedPullRequest[]
+}
+
+interface RawIndexEntry {
+  number: number
+  title: string
+  html_url: string
+  head_owner: string | null
+  head_repo: string | null
+  head_branch: string
+  author: string | null
+  created_at: string
+  report_path: string | null
+}
+
+function isRawIndexEntry(entry: unknown): entry is RawIndexEntry {
+  if (typeof entry !== 'object' || entry === null) return false
+  const e = entry as Record<string, unknown>
+  return (
+    typeof e.number === 'number' &&
+    typeof e.title === 'string' &&
+    typeof e.html_url === 'string' &&
+    typeof e.head_branch === 'string' &&
+    typeof e.created_at === 'string' &&
+    (e.report_path === null || typeof e.report_path === 'string')
+  )
+}
+
+// Also written by stats-snapshot.yml. The anonymous api.github.com quota is 60 requests an hour per
+// IP, and resolving each PR's report path costs one request per PR — this index answers that for
+// every PR that was already open at the last snapshot, and stands in for the whole list once the
+// quota is gone. Fetched from raw.githubusercontent.com, which that quota doesn't cover.
+// Resolves to null when the file is missing or malformed: the dashboard then just works without it.
+export async function getOpenReportsIndex(upstream: GitHubTarget): Promise<OpenReportsIndex | null> {
+  try {
+    const raw = await getRawJson<{ generated_at?: unknown; pull_requests?: unknown }>(
+      upstream.owner,
+      upstream.repo,
+      'main',
+      'stats/open-reports.json',
+    )
+    if (typeof raw?.generated_at !== 'string' || !Array.isArray(raw.pull_requests)) return null
+    return {
+      generatedAt: raw.generated_at,
+      pullRequests: raw.pull_requests
+        // An entry whose fork was deleted has no head owner/repo — nothing to load a report from.
+        .filter(isRawIndexEntry)
+        .filter((entry) => typeof entry.head_owner === 'string' && typeof entry.head_repo === 'string')
+        .map((entry) => ({
+          number: entry.number,
+          title: entry.title,
+          htmlUrl: entry.html_url,
+          headOwner: entry.head_owner as string,
+          headRepo: entry.head_repo as string,
+          headBranch: entry.head_branch,
+          author: typeof entry.author === 'string' ? entry.author : null,
+          createdAt: entry.created_at,
+          reportPath: entry.report_path,
+        })),
+    }
+  } catch {
+    return null
+  }
+}
+
+// GitHub answers 403 (primary limit) or 429 (secondary) once the quota is used up; a 403 for any
+// other reason doesn't mention the rate limit and keeps a non-zero `x-ratelimit-remaining`.
+export function isRateLimitError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false
+  const { status, message, response } = err as {
+    status?: unknown
+    message?: unknown
+    response?: { headers?: Record<string, unknown> }
+  }
+  if (status === 429) return true
+  if (status !== 403) return false
+  return (
+    response?.headers?.['x-ratelimit-remaining'] === '0' ||
+    (typeof message === 'string' && message.toLowerCase().includes('rate limit'))
+  )
+}

@@ -2,6 +2,20 @@
 
 Chronological, most-recent first. Each entry: what was decided/found, why, and where it's implemented.
 
+## Report-PR CI: validator runs from the base branch, PR tree is data only
+
+`.github/workflows/validate-reports.yml` checks out the PR into `pr/` and the base sha into `base/`,
+then runs `base/scryfix/scripts/validateReportPr.ts --root pr` — the PR's files are only ever read.
+Chosen over `pull_request_target` (which would also pin the workflow file itself to the base branch)
+because that event hands a write-capable token to a job handling untrusted content; the remaining
+gap — a PR editing the workflow file to neuter its own check — is left to review, see
+`doc/report-pr-validation.md`. No `paths:` filter on purpose: a path-filtered workflow never reports
+on code PRs, which blocks them forever once the check is made required; it exits early instead.
+The script is plain `.ts` run by Node's type-stripping (no build step), hence `.ts` import
+extensions and `import { Ajv2020 } from 'ajv/dist/2020.js'` — the default import type-checks as
+non-constructable under `module: nodenext`. Rules are pure (`scripts/reportPr/checkReportPr.ts`) and
+tested with an in-memory tree; `scripts/` sits outside `src/`, so it doesn't count toward coverage.
+
 ## Anything read off a PR branch is untrusted — validate before rendering
 
 `StatsDashboard` and `ReportView` fetch `report.json` straight from a contributor's branch (or, for

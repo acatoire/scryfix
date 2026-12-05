@@ -9,10 +9,11 @@ wizard already shipped in Phase 1.
    (`src/lib/githubAuth.ts` — `GitHubAuth` interface, sessionStorage-backed PAT implementation.)
    1.1 - [x] Fork/branch/commit/PR automation with the correct folder structure (§4.5) — pure `api.github.com` calls (Contents
    API, `git/refs`, `pulls`), no CORS relay involved, works fine against the PAT stand-in.
+   (Since moved from the Contents API to the git data API, so a report is one commit — see `ai/decisions.md`.)
    (`src/lib/github.ts` — `submitReport()` orchestrates fork → branch → commit report.json + files → PR.
    Wired into `WizardSummary` via `src/components/GitHubConnect.tsx` — "Connect GitHub" (verifies the
-   PAT, sets `reporter.github_username`) then "Submit as GitHub PR". Anti-spam gates from §4.2 (item 2
-   below) aren't enforced yet, so this can already open a PR with no delay/duration check.
+   PAT, sets `reporter.github_username`) then "Submit as GitHub PR". Anti-spam gates from §4.2 are
+   enforced before the submit — see item 4 below.
    `UPSTREAM_REPO` in `github.ts` points at `acatoire/scryfix` — reports live in a `/reports` folder
    inside the app's own repo, not a separate data repo; see `ai/decisions.md`.)
 2. - [x] **Stats dashboard page** — a simple read-only page (built on the same static site) showing, over time:
@@ -36,7 +37,10 @@ wizard already shipped in Phase 1.
    external refs read-only, no auth needed. History graphs (`src/components/TimeSeriesChart.tsx`,
    hand-rolled inline SVG, no chart library) read `stats/history.json`, appended daily by the new
    `.github/workflows/stats-snapshot.yml` — a static site can't compute "over time" live, so that file
-   is the one piece of dashboard data that isn't fetched fresh from the API on every visit.)
+   is the one piece of dashboard data that isn't fetched fresh from the API on every visit. The same
+   workflow also writes `stats/open-reports.json`, an index of open PRs and their report paths that keeps
+   the dashboard within GitHub's anonymous rate limit — see `ai/decisions.md`. Both files have since
+   moved to a dedicated `stats` branch, to keep the daily commits out of `main`.)
 3. - [x] Add a specific schema.json to trace history of reports schema evolution. Will allow in the future to make
      migration task. This file will be used to validate the report.json file and will be updated when a new field is
      added or removed. We will try to have only one schema.json file for all wizards as long as possible.
@@ -49,7 +53,12 @@ wizard already shipped in Phase 1.
    version-history table, and the "how to evolve it" process: `doc/report-schema.md`.)
 4. - [x] Anti-spam checks from §4.2 (minimum wizard duration, minimum delay between submissions per account).
 
-   (`src/lib/antiSpam.ts` — 60s minimum wizard duration (clock starts when the wizard opens, at card confirmation) and 5min minimum between two PRs of one account, checked in `WizardSummary.handleSubmit` before validation/submit; the last-PR lookup is `getLastPullRequestDate()` in `githubRead.ts` (Search API). A failed lookup does not block submitting — soft client-side gate only.)
+   (`src/lib/antiSpam.ts` — 60s minimum wizard duration (clock starts when the wizard opens, at card
+   confirmation) and 5min minimum between two report PRs of one account, checked in
+   `WizardSummary.handleSubmit` before validation/submit. The last report's date is the later of what
+   this browser recorded (`localStorage`) and what GitHub lists (`getLastReportDate()` in `github.ts` —
+   the signed-in PR list, not the Search API, which lags behind a PR opened a minute ago). A failed
+   lookup does not block submitting — soft client-side gate only.)
 
    Pulled via the GitHub API (Search API for PR counts, Contents/Trees API or a small scheduled GitHub Action that
    snapshots repo size into a tracked JSON file, since size isn't directly queryable per-commit via the REST API alone).

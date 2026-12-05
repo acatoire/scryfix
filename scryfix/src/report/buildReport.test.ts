@@ -75,6 +75,21 @@ describe('buildReport', () => {
     expect(report.evidence).toEqual([{ type: 'image', path: 'report-1_evidence_1.png' }])
   })
 
+  it("names a file after its sniffed format, not after the name it was uploaded with", () => {
+    const upload = new File(['data'], 'IMG_1234.PNG', { type: 'image/png' })
+    const attachments: Attachment[] = [
+      { id: 'a1', value: { kind: 'file', file: upload, previewUrl: 'blob:a1', format: 'jpeg' } },
+    ]
+    const { report } = buildReport({ ...baseInput, answers: { fix_files: attachments } })
+    expect(report.fix_files[0]).toMatchObject({ path: 'report-1_fix_1.jpg' })
+  })
+
+  it('lower-cases the extension when no sniffed format is available', () => {
+    const attachments = [fileAttachment('f1', 'IMG_1234.JPG', 'image/jpeg')]
+    const { report } = buildReport({ ...baseInput, answers: { fix_files: attachments } })
+    expect(report.fix_files[0]).toMatchObject({ path: 'report-1_fix_1.jpg' })
+  })
+
   it('falls back to .png for a file with no extension and an unrecognized mime type', () => {
     const attachments = [fileAttachment('f1', 'noext', 'application/octet-stream')]
     const { report } = buildReport({ ...baseInput, answers: { fix_files: attachments } })
@@ -105,6 +120,19 @@ describe('buildReport', () => {
     })
     expect(report.incomplete).toBe(true)
     expect(report.missing).toEqual(['fix_files'])
+  })
+
+  it('does not call a step missing when it was skipped but has attachments after all', () => {
+    const { report } = buildReport({
+      ...baseInput,
+      answers: {
+        fix_files: [{ id: 'a', value: { kind: 'url', url: 'https://example.com/fix.png' } }],
+      },
+      skipped: { fix_files: true },
+    })
+    expect(report.incomplete).toBe(false)
+    expect(report.missing).toEqual([])
+    expect(report.fix_files).toHaveLength(1)
   })
 
   it('is not incomplete when nothing was skipped', () => {

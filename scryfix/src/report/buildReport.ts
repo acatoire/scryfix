@@ -1,5 +1,7 @@
 import type { ScryfallCard } from '../lib/scryfall'
 import type { Attachment, WizardAnswers, WizardConfig } from '../wizard/types'
+import { isStepMissing } from '../wizard/validation'
+import { FORMAT_EXTENSIONS, type ImageFormat } from './attachmentRules'
 import type { Report, ReportAttachmentItem } from './types'
 
 // Steps whose ids map onto fixed report fields (doc/project-plan.md §5.1/§6) rather than the
@@ -14,9 +16,13 @@ const MIME_EXTENSIONS: Record<string, string> = {
   'image/avif': '.avif',
 }
 
-function extensionFor(file: File): string {
+// The sniffed format wins when there is one. The name/mime fallback only serves attachments built
+// without going through the wizard's upload check, and is lower-cased so `.JPG` and `.jpg` can't
+// both exist.
+function extensionFor(file: File, format?: ImageFormat): string {
+  if (format) return FORMAT_EXTENSIONS[format]
   const match = /\.[a-z0-9]+$/i.exec(file.name)
-  return match ? match[0] : MIME_EXTENSIONS[file.type] ?? '.png'
+  return match ? match[0].toLowerCase() : MIME_EXTENSIONS[file.type] ?? '.png'
 }
 
 function hostnameOf(url: string): string {
@@ -43,7 +49,7 @@ function buildAttachments(
     if (attachment.value.kind === 'url') {
       return { type: 'url', value: attachment.value.url }
     }
-    const path = `${reportId}_${prefix}_${index + 1}${extensionFor(attachment.value.file)}`
+    const path = `${reportId}_${prefix}_${index + 1}${extensionFor(attachment.value.file, attachment.value.format)}`
     files.push({ path, file: attachment.value.file })
     return purpose ? { type: 'image', path, purpose } : { type: 'image', path }
   })
@@ -95,7 +101,9 @@ export function buildReport({
     }
   }
 
-  const missing = wizard.steps.filter((step) => skipped[step.id]).map((step) => step.id)
+  const missing = wizard.steps
+    .filter((step) => isStepMissing(step, answers[step.id], skipped[step.id]))
+    .map((step) => step.id)
 
   const report: Report = {
     schema_version: '1.0',

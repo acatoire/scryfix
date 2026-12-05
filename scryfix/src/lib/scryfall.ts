@@ -86,15 +86,63 @@ function throttle(bucket: Bucket): Promise<void> {
   return next
 }
 
-async function scryfallFetchUrl<T>(url: string, bucket: Bucket): Promise<T> {
+// How long to wait before the single retry of a 429. `Retry-After` is honoured when the browser
+// lets us read it (it isn't a CORS-safelisted header, so it's often null) and it's short; a long
+// one means Scryfall has locked this client out, and retrying into that only extends it.
+const RATE_LIMIT_DEFAULT_WAIT_MS = 1000
+const RATE_LIMIT_MAX_WAIT_MS = 5000
+
+function retryAfterMs(response: Response): number | null {
+  const header = response.headers?.get('Retry-After')
+  if (!header) return RATE_LIMIT_DEFAULT_WAIT_MS
+  const seconds = Number(header)
+  if (!Number.isFinite(seconds) || seconds < 0) return RATE_LIMIT_DEFAULT_WAIT_MS
+  return seconds * 1000 <= RATE_LIMIT_MAX_WAIT_MS ? seconds * 1000 : null
+}
+
+function httpError(status: number): ScryfallApiError {
+  const details =
+    status === 429
+      ? 'Scryfall is receiving too many requests right now — wait a minute and try again.'
+      : status >= 500
+        ? `Scryfall is having trouble right now (HTTP ${status}) — try again in a moment.`
+        : `Scryfall answered with an unexpected error (HTTP ${status}).`
+  return new ScryfallApiError({ object: 'error', code: 'http_error', status, details })
+}
+
+async function scryfallFetchUrl<T>(url: string, bucket: Bucket, isRetry = false): Promise<T> {
   await throttle(bucket)
   const response = await fetch(url, {
     headers: { Accept: 'application/json' },
   })
-  const body = await response.json()
-  if (!response.ok || body.object === 'error') {
+
+  if (response.status === 429 && !isRetry) {
+    const wait = retryAfterMs(response)
+    if (wait !== null) {
+      await sleep(wait)
+      return scryfallFetchUrl<T>(url, bucket, true)
+    }
+  }
+
+  // A 429 or a 5xx is often served as HTML by the edge, not as Scryfall's JSON error object.
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    if (!response.ok) throw httpError(response.status)
+    throw new ScryfallApiError({
+      object: 'error',
+      code: 'bad_response',
+      status: response.status,
+      details: 'Scryfall sent an answer that could not be read. Please try again.',
+    })
+  }
+
+  const isErrorBody = typeof body === 'object' && body !== null && (body as { object?: unknown }).object === 'error'
+  if (isErrorBody && typeof (body as ScryfallErrorBody).details === 'string') {
     throw new ScryfallApiError(body as ScryfallErrorBody)
   }
+  if (!response.ok || isErrorBody) throw httpError(response.status)
   return body as T
 }
 
@@ -124,9 +172,16 @@ export function parseScryfallUrl(input: string): ParsedScryfallUrl | null {
   const lang = firstSegment && SCRYFALL_LANGUAGE_CODES.has(firstSegment.toLowerCase())
     ? firstSegment.toLowerCase()
     : undefined
+  let decodedNumber: string
+  try {
+    decodedNumber = decodeURIComponent(number)
+  } catch {
+    // A stray `%` that isn't a valid escape — not a URL we can look up.
+    return null
+  }
   return {
     set: set.toLowerCase(),
-    number: decodeURIComponent(number),
+    number: decodedNumber,
     lang,
   }
 }
@@ -148,6 +203,8 @@ export function getCardBySetNumberLang(
   return scryfallFetch<ScryfallCard>(path, 'default')
 }
 
+// First page only (up to 175 cards), on purpose: this feeds a pick-one list, and nobody scrolls
+// past that — the caller compares `data.length` with `total_cards` to say "refine your search".
 export function searchCards(query: string): Promise<ScryfallList<ScryfallCard>> {
   // Scryfall's default search only matches English names; without `lang:`, a foreign printed
   // name (e.g. "Ange de miséricorde") returns no results at all. Opt in to all languages unless
@@ -163,24 +220,45 @@ export function cardImageUris(card: ScryfallCard): ScryfallImageUris | undefined
   return card.image_uris ?? card.card_faces?.[0]?.image_uris
 }
 
+// Scryfall lists come 175 cards to a page. Following `next_page` goes through the same throttle
+// queue as any other call, so a long list is simply slow (2 pages a second), never over the limit.
+// The cap bounds how long that can take; `truncated` says the cap was hit before the list ended.
+const MAX_LIST_PAGES = 10
+
+async function scryfallFetchAllPages<T>(
+  firstUrl: string,
+  bucket: Bucket,
+): Promise<{ data: T[]; truncated: boolean }> {
+  const data: T[] = []
+  let url: string | undefined = firstUrl
+  for (let page = 0; url && page < MAX_LIST_PAGES; page++) {
+    const result: ScryfallList<T> = await scryfallFetchUrl<ScryfallList<T>>(url, bucket)
+    data.push(...result.data)
+    // Only ever follow a link back to the API itself — the URL comes out of a response body.
+    url = result.has_more && result.next_page?.startsWith(`${API_BASE}/`) ? result.next_page : undefined
+  }
+  return { data, truncated: url !== undefined }
+}
+
 // A name search collapses to one printing per card by default (Scryfall's `unique=cards` behavior),
 // so a card's other set versions have to be fetched separately via its own prints_search_uri.
+// Every page is fetched before sorting: a basic land has several hundred printings, and sorting
+// only the first page would put "newest first" in the wrong order.
 export async function getCardPrints(card: ScryfallCard): Promise<ScryfallCard[]> {
-  const result = await scryfallFetchUrl<ScryfallList<ScryfallCard>>(
-    card.prints_search_uri,
-    'throttled',
-  )
-  return [...result.data].sort((a, b) => b.released_at.localeCompare(a.released_at))
+  const { data } = await scryfallFetchAllPages<ScryfallCard>(card.prints_search_uri, 'throttled')
+  return data.sort((a, b) => b.released_at.localeCompare(a.released_at))
 }
 
 // All language printings of one specific set + collector number (e.g. every translation of "10e #2").
 export async function getCardLanguages(card: ScryfallCard): Promise<ScryfallCard[]> {
-  const query = `set:${card.set} cn:${card.collector_number} lang:any`
+  // Quoted: an unquoted `cn:2★` (or one with a space) matches nothing at all. A `"` can't be escaped
+  // inside a quoted term, so it is dropped — the exact-match filter below still pins the result.
+  const query = `set:${card.set} cn:"${card.collector_number.replaceAll('"', '')}" lang:any`
   const result = await scryfallFetch<ScryfallList<ScryfallCard>>(
     `/cards/search?q=${encodeURIComponent(query)}&unique=prints`,
     'throttled',
   )
-  // `cn:` matches loosely (e.g. `cn:2` also returns the foil `2★` variant), so pin to an exact match.
+  // Belt and braces — an unquoted `cn:2` used to return the foil `2★` variant too.
   const exact = result.data.filter((printing) => printing.collector_number === card.collector_number)
   const byLang = new Map<string, ScryfallCard>()
   for (const printing of exact.length > 0 ? exact : result.data) {

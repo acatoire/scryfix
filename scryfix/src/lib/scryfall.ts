@@ -148,6 +148,8 @@ export function getCardBySetNumberLang(
   return scryfallFetch<ScryfallCard>(path, 'default')
 }
 
+// First page only (up to 175 cards), on purpose: this feeds a pick-one list, and nobody scrolls
+// past that — the caller compares `data.length` with `total_cards` to say "refine your search".
 export function searchCards(query: string): Promise<ScryfallList<ScryfallCard>> {
   // Scryfall's default search only matches English names; without `lang:`, a foreign printed
   // name (e.g. "Ange de miséricorde") returns no results at all. Opt in to all languages unless
@@ -163,14 +165,33 @@ export function cardImageUris(card: ScryfallCard): ScryfallImageUris | undefined
   return card.image_uris ?? card.card_faces?.[0]?.image_uris
 }
 
+// Scryfall lists come 175 cards to a page. Following `next_page` goes through the same throttle
+// queue as any other call, so a long list is simply slow (2 pages a second), never over the limit.
+// The cap bounds how long that can take; `truncated` says the cap was hit before the list ended.
+const MAX_LIST_PAGES = 10
+
+async function scryfallFetchAllPages<T>(
+  firstUrl: string,
+  bucket: Bucket,
+): Promise<{ data: T[]; truncated: boolean }> {
+  const data: T[] = []
+  let url: string | undefined = firstUrl
+  for (let page = 0; url && page < MAX_LIST_PAGES; page++) {
+    const result: ScryfallList<T> = await scryfallFetchUrl<ScryfallList<T>>(url, bucket)
+    data.push(...result.data)
+    // Only ever follow a link back to the API itself — the URL comes out of a response body.
+    url = result.has_more && result.next_page?.startsWith(`${API_BASE}/`) ? result.next_page : undefined
+  }
+  return { data, truncated: url !== undefined }
+}
+
 // A name search collapses to one printing per card by default (Scryfall's `unique=cards` behavior),
 // so a card's other set versions have to be fetched separately via its own prints_search_uri.
+// Every page is fetched before sorting: a basic land has several hundred printings, and sorting
+// only the first page would put "newest first" in the wrong order.
 export async function getCardPrints(card: ScryfallCard): Promise<ScryfallCard[]> {
-  const result = await scryfallFetchUrl<ScryfallList<ScryfallCard>>(
-    card.prints_search_uri,
-    'throttled',
-  )
-  return [...result.data].sort((a, b) => b.released_at.localeCompare(a.released_at))
+  const { data } = await scryfallFetchAllPages<ScryfallCard>(card.prints_search_uri, 'throttled')
+  return data.sort((a, b) => b.released_at.localeCompare(a.released_at))
 }
 
 // All language printings of one specific set + collector number (e.g. every translation of "10e #2").

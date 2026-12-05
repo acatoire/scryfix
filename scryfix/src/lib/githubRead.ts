@@ -21,7 +21,8 @@ export interface OpenPullRequest {
 }
 
 export async function listOpenPullRequests(upstream: GitHubTarget): Promise<OpenPullRequest[]> {
-  const { data } = await octokit.pulls.list({
+  // Every page, not just the first 100 — one request per 100 open PRs.
+  const data = await octokit.paginate(octokit.pulls.list, {
     owner: upstream.owner,
     repo: upstream.repo,
     state: 'open',
@@ -42,14 +43,19 @@ export async function listOpenPullRequests(upstream: GitHubTarget): Promise<Open
 // The report.json path isn't guaranteed by PR number alone — read it off the PR's own changed
 // files rather than guessing a path from the title/branch name.
 export async function findReportJsonPath(upstream: GitHubTarget, prNumber: number): Promise<string | null> {
-  const { data } = await octokit.pulls.listFiles({
-    owner: upstream.owner,
-    repo: upstream.repo,
-    pull_number: prNumber,
-    per_page: 100,
-  })
-  const reportFile = data.find((file) => file.filename.startsWith('reports/') && file.filename.endsWith('.json'))
-  return reportFile?.filename ?? null
+  const reportFiles = await octokit.paginate(
+    octokit.pulls.listFiles,
+    { owner: upstream.owner, repo: upstream.repo, pull_number: prNumber, per_page: 100 },
+    (response, done) => {
+      const found = response.data.filter(
+        (file) => file.filename.startsWith('reports/') && file.filename.endsWith('.json'),
+      )
+      // Stop at the first page that has one — no point spending requests on the rest of a big PR.
+      if (found.length > 0) done()
+      return found
+    },
+  )
+  return reportFiles[0]?.filename ?? null
 }
 
 export function rawFileUrl(owner: string, repo: string, ref: string, path: string): string {

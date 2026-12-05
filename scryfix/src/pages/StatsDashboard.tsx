@@ -11,8 +11,11 @@ import {
   type StatsSnapshot,
 } from '../lib/githubRead'
 import type { Report } from '../report/types'
+import { validateReport } from '../report/validateReport'
 import './StatsDashboard.css'
 
+// `report: null` means the PR does carry a report.json but it couldn't be loaded or doesn't match
+// the schema — shown as "unreadable" rather than silently passed off as ready for review.
 interface PullRequestRow {
   pr: OpenPullRequest
   reportPath: string | null
@@ -31,15 +34,34 @@ function formatBytes(bytes: number): string {
   return `${value.toFixed(1)} ${units[unitIndex]}`
 }
 
-async function loadRow(pr: OpenPullRequest): Promise<PullRequestRow> {
+// Resolves to null for a PR that isn't a report at all (a code/doc PR on the app itself, which
+// lives in the same repo) — those don't belong in this table.
+async function loadRow(pr: OpenPullRequest): Promise<PullRequestRow | null> {
+  let reportPath: string | null
   try {
-    const reportPath = await findReportJsonPath(UPSTREAM_REPO, pr.number)
-    if (!reportPath) return { pr, reportPath: null, report: null }
-    const report = await getRawJson<Report>(pr.headOwner, UPSTREAM_REPO.repo, pr.headBranch, reportPath)
-    return { pr, reportPath, report }
+    reportPath = await findReportJsonPath(UPSTREAM_REPO, pr.number)
   } catch {
     return { pr, reportPath: null, report: null }
   }
+  if (!reportPath) return null
+  try {
+    // The file comes straight off a contributor's branch — anyone can open a PR with arbitrary
+    // JSON in it, so it must pass the schema before any of its fields are rendered.
+    const report = await getRawJson<Report>(pr.headOwner, pr.headRepo, pr.headBranch, reportPath)
+    const { valid } = await validateReport(report)
+    return { pr, reportPath, report: valid ? report : null }
+  } catch {
+    return { pr, reportPath, report: null }
+  }
+}
+
+function linkQuery(pr: OpenPullRequest, reportPath: string): string {
+  return new URLSearchParams({
+    owner: pr.headOwner,
+    repo: pr.headRepo,
+    branch: pr.headBranch,
+    path: reportPath,
+  }).toString()
 }
 
 function StatsDashboard() {
@@ -53,7 +75,7 @@ function StatsDashboard() {
     listOpenPullRequests(UPSTREAM_REPO)
       .then((prs) => Promise.all(prs.map(loadRow)))
       .then((loaded) => {
-        if (!cancelled) setRows(loaded)
+        if (!cancelled) setRows(loaded.filter((row) => row !== null))
       })
       .catch(() => {
         if (!cancelled) setError('Could not load open pull requests from GitHub.')
@@ -78,11 +100,11 @@ function StatsDashboard() {
 
       {error && <p className="wizard-error">{error}</p>}
 
-      <h2>Open pull requests</h2>
+      <h2>Open reports</h2>
       {rows === null ? (
         <p>Loading open pull requests…</p>
       ) : rows.length === 0 ? (
-        <p>No open pull requests right now.</p>
+        <p>No open reports right now.</p>
       ) : (
         <table className="stats-pr-table">
           <thead>
@@ -98,7 +120,15 @@ function StatsDashboard() {
               return (
                 <tr key={pr.number}>
                   <td>
-                    {report?.incomplete ? (
+                    {!report ? (
+                      <span
+                        title="Could not read this report — it failed to load or does not match the report schema"
+                        aria-label="Unreadable report"
+                        className="stats-pr-status-unreadable"
+                      >
+                        ❓
+                      </span>
+                    ) : report.incomplete ? (
                       <span
                         title="Needs completion — the report is missing required data"
                         aria-label="Needs completion"
@@ -119,7 +149,7 @@ function StatsDashboard() {
                     </a>
                     {reportPath && (
                       <Link
-                        to={`/report?owner=${pr.headOwner}&repo=${UPSTREAM_REPO.repo}&branch=${pr.headBranch}&path=${encodeURIComponent(reportPath)}`}
+                        to={`/report?${linkQuery(pr, reportPath)}`}
                         title="View in app"
                         aria-label="View in app"
                       >
@@ -128,7 +158,7 @@ function StatsDashboard() {
                     )}
                     {folderPath && (
                       <a
-                        href={`https://github.com/${pr.headOwner}/${UPSTREAM_REPO.repo}/tree/${pr.headBranch}/${folderPath}`}
+                        href={`https://github.com/${pr.headOwner}/${pr.headRepo}/tree/${pr.headBranch}/${folderPath}`}
                         target="_blank"
                         rel="noreferrer"
                         title="Report folder"

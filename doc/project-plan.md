@@ -51,8 +51,8 @@ session state, so this doesn't change the "no backend" nature of the app in any 
 └─────────────────────────────┘
                 │
                 ▼
-   github.com/<org>/scryfix-reports
-        (data repo, reviewed by small team)
+   github.com/acatoire/scryfix  →  /reports
+   (same repo as the app, reviewed by small team)
 ```
 
 No server component to run/maintain (no database, no session state). GitHub tokens are obtained via **Device Flow** (no
@@ -149,6 +149,9 @@ n- **GitHub OAuth Device Flow**, no client secret required.
   comment via the API. No new file, no new PR. App just thanks the user — no further action needed on their end.
 
 ### 4.5 Repo Layout
+
+Reports live in a `/reports` folder of the app's own repository (`acatoire/scryfix`), not in a separate data repo as
+first planned — one repo to fork, one place for issues and PRs. See `ai/decisions.md`.
 
 ```
 /reports/{set}/{number}/{report_id}.json
@@ -360,9 +363,15 @@ blank textarea.
   ],
   "reporter": {
     "github_username": "optional, filled from OAuth if not anonymous"
-  }
+  },
+  "incomplete": false,
+  "missing": []
 }
 ```
+
+- `incomplete` / `missing` — a report may be submitted without a required step (today: `fix_files`) so the community can
+  complete it later; `missing` lists the ids of the steps left empty. The authoritative definition of every field is
+  `scryfix/schema/report.schema.json` (see `doc/report-schema.md`); this example is illustrative.
 
 - `schema_version` lets consuming tools adapt as the format evolves.
 - `details` is intentionally a free-form bag whose shape is defined per wizard id — consumers should switch on

@@ -31,6 +31,10 @@ Two places to test, and they are not equivalent:
 | Local dev | `cd scryfix && pnpm install && pnpm dev` | Quick checks. **No CSP** — a blocked image or request won't show up here. |
 | Production build | `pnpm run build && pnpm run preview`, or the deployed GitHub Pages site | Everything in this plan at least once. The CSP only applies here. |
 
+On the production build, the console must show **no** "Refused to load…" CSP message on any page —
+the policy allows only this site, `api.scryfall.com`, `api.github.com`, `raw.githubusercontent.com`
+and Scryfall's image CDN (`embed.scryfall.com` was removed in #20).
+
 Keep the browser console open throughout: a CSP violation or an uncaught error there is a ❌ even if
 the page looks fine.
 
@@ -103,10 +107,12 @@ Wizard: "Missing image for a specific language", 5 steps.
 
 ## 3. Review screen and zip download
 
-_Last change: pasted links shown as links; file extension follows the real format (#14)._
+_Last change: the full-size preview is a proper dialog — Escape, Close button, focus (#20)._
 
 1. The review screen lists every step with its answer. Uploaded images show as thumbnails; clicking
-   one opens it full size, and it can be closed.
+   one opens it full size. Close it three ways, reopening in between: click anywhere, press Escape,
+   and the "Close" button. With the keyboard only: Tab to a thumbnail, Enter opens it, Escape closes
+   it, and focus is back on that thumbnail.
 2. A pasted link in "Fix files" or "Evidence" is shown as a clickable **link**, not as a broken image.
 3. Open "View report.json". In `fix_files`, the uploaded files are named `{report_id}_fix_1.png`,
    `{report_id}_fix_2.jpg` — lower-case, and `.jpg` for `IMG_0001.JPG`.

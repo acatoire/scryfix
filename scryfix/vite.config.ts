@@ -9,11 +9,11 @@ const CONTENT_SECURITY_POLICY = [
   "base-uri 'self'",
   "form-action 'self'",
   "object-src 'none'",
-  "connect-src 'self' https://api.scryfall.com https://api.github.com https://raw.githubusercontent.com https://embed.scryfall.com",
+  "connect-src 'self' https://api.scryfall.com https://api.github.com https://raw.githubusercontent.com",
   "img-src 'self' blob: https://*.scryfall.io https://raw.githubusercontent.com",
-  "style-src 'self' https://embed.scryfall.com",
-  "script-src 'self' https://embed.scryfall.com",
-  "font-src 'self' https://embed.scryfall.com",
+  "style-src 'self'",
+  "script-src 'self'",
+  "font-src 'self'",
 ].join('; ')
 
 // Only for the production build, never the dev server: @vitejs/plugin-react's dev-time

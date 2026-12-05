@@ -9,6 +9,7 @@ wizard already shipped in Phase 1.
    (`src/lib/githubAuth.ts` — `GitHubAuth` interface, sessionStorage-backed PAT implementation.)
    1.1 - [x] Fork/branch/commit/PR automation with the correct folder structure (§4.5) — pure `api.github.com` calls (Contents
    API, `git/refs`, `pulls`), no CORS relay involved, works fine against the PAT stand-in.
+   (Since moved from the Contents API to the git data API, so a report is one commit — see `ai/decisions.md`.)
    (`src/lib/github.ts` — `submitReport()` orchestrates fork → branch → commit report.json + files → PR.
    Wired into `WizardSummary` via `src/components/GitHubConnect.tsx` — "Connect GitHub" (verifies the
    PAT, sets `reporter.github_username`) then "Submit as GitHub PR". Anti-spam gates from §4.2 (item 2

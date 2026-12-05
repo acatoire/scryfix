@@ -155,9 +155,9 @@ _Last change: session restored after a reload, Disconnect button, token hint now
    finishes, wait for the error, go back online and click "Submit as GitHub PR" again. It succeeds,
    and the PR still has exactly one commit. "Error details" under the error never shows your token.
 
-## 5. Report-PR validation (CI)
+## 5. Report-PR validation and other workflows (CI)
 
-_Last change: initial version of the check (#12)._
+_Last change: workflow triggers narrowed (#21)._
 
 On each PR opened in section 4, the "Validate report PR" workflow runs (job `validate`).
 
@@ -175,6 +175,11 @@ On each PR opened in section 4, the "Validate report PR" workflow runs (job `val
      section 6, step 3;
    - add a file outside `reports/` (e.g. edit `README.md`) in the same PR.
 5. Undo the change: the check goes back to green.
+
+6. Workflow triggers (#21) — in the Actions tab:
+   - a PR from a branch of this repo runs "Tests" **once**, not twice;
+   - merging a PR that only touches `reports/`, `stats/` or `doc/` does **not** start "Deploy to GitHub
+     Pages"; merging one that touches `scryfix/` does.
 
 Full list of rules: [`report-pr-validation.md`](report-pr-validation.md).
 

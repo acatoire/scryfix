@@ -38,7 +38,7 @@ and delete its branch on your fork when you are done (section 7).
 
 ## 1. Card lookup
 
-_Last change: all printings loaded past the first page; hint when a search has more matches than shown (#15)._
+_Last change: collector numbers with special characters; clearer Scryfall error messages (#19)._
 
 1. Open the app. The page shows "Look up a card to start reporting a data error on Scryfall." and a
    search box.
@@ -55,7 +55,14 @@ _Last change: all printings loaded past the first page; hint when a search has m
    dropdown holds several hundred printings, newest first, including sets from the 1990s (before
    this change it stopped at 175). Nothing in the console, no 429 in the network tab.
 8. Click "Look up a different card". The search box is back.
-9. Click "Report an issue with this printing". The wizard starts and names the card, set and
+9. Paste the URL of a printing whose collector number has a special character (e.g.
+   `https://scryfall.com/card/10e/2★/angel-of-mercy`). The card is shown, and its language dropdown
+   fills in (before #19 the language lookup for such a card silently found nothing).
+10. Paste a Scryfall URL with a broken escape (`https://scryfall.com/card/afc/18%ZZ/x`). It is treated
+    as a plain search (no match or an error message), and the console shows no uncaught exception.
+11. In dev tools, block requests to `api.scryfall.com` and look up a card: "Could not reach Scryfall.
+    Please try again." Unblock afterwards.
+12. Click "Report an issue with this printing". The wizard starts and names the card, set and
    collector number at the top.
 
 ## 2. Wizard steps
@@ -103,7 +110,7 @@ _Last change: pasted links shown as links; file extension follows the real forma
 
 ## 4. Submitting to GitHub
 
-_Last change: one commit per report, built before the branch exists (#14); retry reuses the branch._
+_Last change: a refused token fails immediately instead of after five retries (#19)._
 
 1. On the review screen, paste a wrong token and click "Connect GitHub". An error is shown, nothing
    is submitted.
@@ -119,9 +126,12 @@ _Last change: one commit per report, built before the branch exists (#14); retry
    - the images render in GitHub's diff view.
 5. On your fork, the branch is named after the report id.
 6. Submit an **incomplete** report (no fix file). The PR body carries the "⚠️ Incomplete report" line.
-7. First-time fork: from an account that has never forked the repo, submit a report. It should
+7. Under-scoped token: connect with a token that can read but not write to your fork (e.g. a
+   fine-grained token with read-only contents). "Submit as GitHub PR" fails **within a second or
+   two** with GitHub's error message — not after a five-second wait.
+8. First-time fork: from an account that has never forked the repo, submit a report. It should
    succeed without a manual retry (the app waits for the fork to be ready).
-8. Retry after a failure: start a submit, cut the network (browser dev tools → offline) before it
+9. Retry after a failure: start a submit, cut the network (browser dev tools → offline) before it
    finishes, wait for the error, go back online and click "Submit as GitHub PR" again. It succeeds,
    and the PR still has exactly one commit. "Error details" under the error never shows your token.
 

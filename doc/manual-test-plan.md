@@ -12,6 +12,10 @@ Mark a step ✅ / ❌ as you go; for a ❌, note what you saw and open an issue.
 
 ## 0. Setup
 
+Before clicking through anything, run the automated end-to-end tests (`pnpm run e2e` in `scryfix/`,
+see [`e2e-tests.md`](e2e-tests.md)): they cover the main flows against fake APIs in seconds. This
+plan is for what they cannot tell — that the **real** GitHub and Scryfall behave as expected.
+
 You need:
 
 - A GitHub account and a **classic** personal access token with the `public_repo` scope. A

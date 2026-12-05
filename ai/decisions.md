@@ -435,3 +435,20 @@ The token is only known to be good once GitHub accepts a call: `DuplicateCheck` 
 as signed in, so a 401 from `confirmOpenReport()` clears the stored token and brings `GitHubConnect` back
 (otherwise a revoked or expired token fails forever with no way to enter another). The reaction is
 idempotent on GitHub's side, the comment is not — hence the in-flight guard on "Send confirmation".
+
+## The report schema is compiled at build time — ajv cannot run under the production CSP
+
+`validateReport()` used to do `new Ajv2020().compile(schema)` in the browser. ajv generates its
+validator with `new Function`, and the production CSP is `script-src 'self'` with no `'unsafe-eval'`. On
+the deployed site this threw on every call: "Submit as GitHub PR" stayed on "Submitting…" forever, and
+the dashboard/report view showed every report as unreadable. Nothing caught it for the whole of phase 2
+and 3 — unit tests run in jsdom (no CSP) and the dev server has no CSP meta tag. The Playwright suite
+found it on its first run, because it tests the production build (`doc/e2e-tests.md`).
+
+Fix: the `report-schema-validator` plugin in `vite.config.ts` compiles the schema with ajv's standalone
+mode into the module `virtual:report-validator`; no ajv code generation happens at runtime (and the lazy
+chunk went from ~37 KB to ~4 KB gzip). Do **not** "fix" a future eval error by adding `'unsafe-eval'` to
+the CSP. The CI validator (`scripts/validateReportPr.ts`) still uses ajv directly — it runs in Node.
+
+Rule of thumb that follows: anything that only breaks under the CSP (eval, inline script/style, a new
+origin) is invisible to vitest. If a change could touch that, run `pnpm run e2e`.

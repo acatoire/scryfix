@@ -72,7 +72,7 @@ _Last change: collector numbers with special characters; clearer Scryfall error 
 
 ## 1b. Known reports and choice of wizard
 
-_Last change: first version; open reports are matched by report folder through the snapshot index (PR #6)._
+_Last change: the Mythic Tools link points at the real card search on mythic.tools (PR #7)._
 
 1. For a card with no report: "Checking existing reports…" then "No existing reports for this card."
 2. For a card that has an **open** report PR (use one of the open ones, or one you opened in
@@ -86,6 +86,9 @@ _Last change: first version; open reports are matched by report folder through t
 6. The "What kind of problem is it?" list offers the four wizards: missing image for a language,
    image shown in the wrong language, printing missing from Scryfall, other data error.
 7. "Back" returns to the card lookup. "Start report" opens the chosen wizard.
+8. Tick "Also search this card on Mythic Tools": a link "Search {card} on Mythic Tools" appears. It
+   opens `mythic.tools/cards/search` in a new tab with the card name already searched. Try a card
+   whose name has special characters (Fire // Ice). Unticking removes the link.
 
 
 

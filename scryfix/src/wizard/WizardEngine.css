@@ -285,6 +285,19 @@
   color: #d33;
 }
 
+.wizard-attachment-hint {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.wizard-attachment-rejected {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
 .wizard-download,
 .wizard-submit {
   color: var(--accent);

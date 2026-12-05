@@ -28,6 +28,10 @@ What CI enforces on a report pull request (schema, path, attachments) and how th
 against untrusted PR content: [`doc/report-pr-validation.md`](doc/report-pr-validation.md) — read before
 editing `scryfix/scripts/` or `reportBasePath()` in `src/lib/github.ts`, the folder rule must match.
 
+End-to-end tests (`scryfix/e2e/`, Playwright, GitHub and Scryfall faked — nothing real is ever created):
+[`doc/e2e-tests.md`](doc/e2e-tests.md) — add or update a scenario when a change alters a user flow; they run the
+production build, so they are the only tests that see the page's CSP.
+
 Manual test plan (what to click through against the real APIs before a release):
 [`doc/manual-test-plan.md`](doc/manual-test-plan.md) — **maintain it**: any change that adds or alters
 something a user can see or do updates the matching section, and its "Last change" line, in the same PR.
@@ -46,6 +50,7 @@ pnpm run build      # tsc -b (typecheck) && vite build
 pnpm run lint       # ESLint over the whole project
 pnpm test           # vitest run — all tests
 pnpm vitest run src/lib/scryfall.test.ts   # a single test file
+pnpm run e2e        # Playwright end-to-end tests (production build, fake GitHub/Scryfall)
 ```
 
 No backend, no database — everything is a static SPA. GitHub itself is the eventual persistence/review

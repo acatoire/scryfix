@@ -1,6 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+type Page = { data: unknown[] }
+type PagedMethod = (params: object) => Promise<unknown>
+
+// Stand-in for octokit.paginate: calls the method once per page (`page: 1`, `page: 2`, …) until a
+// page comes back short or the map function calls done(), like the real one does.
+async function paginate(
+  method: PagedMethod,
+  params: { per_page: number },
+  mapFn?: (response: Page, done: () => void) => unknown[],
+) {
+  const all: unknown[] = []
+  let stop = false
+  for (let page = 1; !stop; page++) {
+    const response = (await method(page === 1 ? params : { ...params, page })) as Page
+    all.push(...(mapFn ? mapFn(response, () => (stop = true)) : response.data))
+    if (response.data.length < params.per_page) stop = true
+  }
+  return all
+}
+
 const mockOctokit = {
+  paginate: vi.fn(paginate),
   pulls: {
     list: vi.fn(),
     listFiles: vi.fn(),
@@ -87,6 +108,35 @@ describe('githubRead', () => {
       const [result] = await listOpenPullRequests(upstream)
       expect(result.headOwner).toBe('ghost')
       expect(result.author).toBeNull()
+    })
+  })
+
+  describe('pagination', () => {
+    const prPage = (count: number, start: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        number: start + i,
+        title: 't',
+        html_url: 'u',
+        head: { ref: 'b', label: 'o:b', repo: { name: 'scryfix', owner: { login: 'o' } } },
+        user: { login: 'o' },
+        created_at: '2026-01-01T00:00:00Z',
+      }))
+
+    it('lists open PRs beyond the first page of 100', async () => {
+      mockOctokit.pulls.list.mockResolvedValueOnce({ data: prPage(100, 1) }).mockResolvedValueOnce({ data: prPage(3, 101) })
+      const prs = await listOpenPullRequests(upstream)
+      expect(prs).toHaveLength(103)
+      expect(mockOctokit.pulls.list).toHaveBeenCalledTimes(2)
+    })
+
+    it('finds a report.json that is past the first page of changed files, then stops', async () => {
+      const filler = Array.from({ length: 100 }, (_, i) => ({ filename: `reports/afc/183/img_${i}.png` }))
+      mockOctokit.pulls.listFiles
+        .mockResolvedValueOnce({ data: filler })
+        .mockResolvedValueOnce({ data: [{ filename: 'reports/afc/183/report-1.json' }, ...filler.slice(1)] })
+        .mockResolvedValueOnce({ data: filler })
+      expect(await findReportJsonPath(upstream, 12)).toBe('reports/afc/183/report-1.json')
+      expect(mockOctokit.pulls.listFiles).toHaveBeenCalledTimes(2)
     })
   })
 

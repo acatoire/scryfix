@@ -18,6 +18,14 @@ jobs:
           # meaningfully if every snapshot measures the same (full) thing.
           fetch-depth: 0
 
+      # The snapshot files live on the `stats` branch, not on main: one commit a day would
+      # otherwise make up most of main's history. Checked out next to the main tree, which is
+      # still what gets measured.
+      - uses: actions/checkout@v7
+        with:
+          ref: stats
+          path: stats-branch
+
       - name: Compute stats
         id: stats
         env:
@@ -31,26 +39,54 @@ jobs:
           echo "repo_size_bytes=$REPO_SIZE_BYTES" >> "$GITHUB_OUTPUT"
           echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
-      - name: Append snapshot to stats/history.json
+      - name: Append snapshot to history.json
+        working-directory: stats-branch
         run: |
-          mkdir -p stats
-          [ -f stats/history.json ] || echo '[]' > stats/history.json
+          [ -f history.json ] || echo '[]' > history.json
           jq --arg date "${{ steps.stats.outputs.date }}" \
              --argjson open_prs "${{ steps.stats.outputs.open_prs }}" \
              --argjson image_count "${{ steps.stats.outputs.image_count }}" \
              --argjson repo_size_bytes "${{ steps.stats.outputs.repo_size_bytes }}" \
              '(map(select(.date != $date))) + [{date: $date, open_prs: $open_prs, image_count: $image_count, repo_size_bytes: $repo_size_bytes}] | sort_by(.date)' \
-             stats/history.json > stats/history.json.tmp
-          mv stats/history.json.tmp stats/history.json
+             history.json > history.json.tmp
+          mv history.json.tmp history.json
 
-      - name: Commit and push if changed
+      # Index of every open PR and the report.json it carries, read by the stats dashboard so it
+      # doesn't spend one anonymous API request per PR (60/hour per visitor IP). PR titles and file
+      # names are contributor-controlled: they only ever pass through jq, never through the shell.
+      - name: Write open-reports.json
+        working-directory: stats-branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr list --repo "$REPO" --state open --limit 1000 \
+            --json number,title,url,headRefName,headRepository,headRepositoryOwner,author,createdAt,files \
+            | jq '{
+                generated_at: (now | todate),
+                pull_requests: ([.[] | {
+                  number,
+                  title,
+                  html_url: .url,
+                  head_owner: (.headRepositoryOwner.login // null),
+                  head_repo: (.headRepository.name // null),
+                  head_branch: .headRefName,
+                  author: (.author.login // null),
+                  created_at: .createdAt,
+                  report_path: ([.files[]?.path | select(startswith("reports/") and endswith(".json"))] | first // null)
+                }] | sort_by(.number))
+              }' > open-reports.json.tmp
+          mv open-reports.json.tmp open-reports.json
+
+      - name: Commit and push to the stats branch if changed
+        working-directory: stats-branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add stats/history.json
+          git add history.json open-reports.json
           if git diff --cached --quiet; then
             echo "No changes to commit"
             exit 0
           fi
           git commit -m "chore: append stats snapshot for ${{ steps.stats.outputs.date }}"
-          git push
+          git push origin HEAD:stats

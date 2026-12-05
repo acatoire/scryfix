@@ -42,11 +42,11 @@ default-src 'self';
 base-uri 'self';
 form-action 'self';
 object-src 'none';
-connect-src 'self' https://api.scryfall.com https://api.github.com https://raw.githubusercontent.com https://embed.scryfall.com;
+connect-src 'self' https://api.scryfall.com https://api.github.com https://raw.githubusercontent.com;
 img-src 'self' blob: https://*.scryfall.io https://raw.githubusercontent.com;
-style-src 'self' https://embed.scryfall.com;
-script-src 'self' https://embed.scryfall.com;
-font-src 'self' https://embed.scryfall.com;
+style-src 'self';
+script-src 'self';
+font-src 'self';
 ```
 
 | Directive                                                    | Sources beyond `'self'`     | Why                                                                                                                                                                     |
@@ -54,14 +54,13 @@ font-src 'self' https://embed.scryfall.com;
 | `connect-src`                                                | `api.scryfall.com`          | Card lookup/search (`src/lib/scryfall.ts`).                                                                                                                             |
 |                                                              | `api.github.com`            | PR/fork/commit write path (`src/lib/github.ts`) and the read-only stats dashboard (`src/lib/githubRead.ts`).                                                            |
 |                                                              | `raw.githubusercontent.com` | Fetching a report's `report.json` (both libs above).                                                                                                                    |
-|                                                              | `embed.scryfall.com`        | Per Scryfall's own published CSP spec below — not currently used (no Scryfall embeds in the app today), kept for forward compatibility.                                 |
 | `img-src`                                                    | `blob:`                     | Uploaded-file previews (`URL.createObjectURL` in `AttachmentsStep`/`WizardSummary`/`ImageLightbox`) — these are same-tab, memory-only object URLs, not a network fetch. |
 |                                                              | `*.scryfall.io`             | Card images (`image_uris.*` from the API — served from Scryfall's dedicated image CDN, not `api.scryfall.com`).                                                         |
 |                                                              | `raw.githubusercontent.com` | Fix/evidence images rendered in `ReportView`.                                                                                                                           |
-| `style-src`, `script-src`, `font-src`                        | `embed.scryfall.com`        | Same as above — part of Scryfall's published spec, unused today.                                                                                                        |
+| `style-src`, `script-src`, `font-src`                        | —                           | `'self'` only. Scryfall's published spec also lists `embed.scryfall.com` for these and for `connect-src`; it was dropped because nothing embeds Scryfall today — add it back, in all four, the day an embed is used. |
 | `object-src 'none'`, `base-uri 'self'`, `form-action 'self'` | —                           | Standard hardening; the app uses no plugins, no `<base>` tag, and no form ever submits anywhere but is handled by JS (`event.preventDefault()`).                        |
 
-Scryfall's own recommendation (merge into your CSP if you don't need the additions above):
+Scryfall's own recommendation, for reference (the `embed.scryfall.com` entries are the ones this app leaves out):
 
 ```
 connect-src

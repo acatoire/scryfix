@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getRawJson, rawFileUrl } from '../lib/githubRead'
 import type { Report, ReportAttachmentItem } from '../report/types'
+import { validateReport } from '../report/validateReport'
 import './ReportView.css'
 
 function AttachmentList({
@@ -50,8 +51,13 @@ function ReportView() {
 
   useEffect(() => {
     if (!owner || !repo || !branch || !path) return
+    // owner/repo/branch/path all come from the link, so this can be any JSON file on GitHub — it
+    // must pass the schema before any of its fields are rendered.
     getRawJson<Report>(owner, repo, branch, path)
-      .then((report) => setResult({ key, report }))
+      .then(async (report) => {
+        const { valid } = await validateReport(report)
+        setResult(valid ? { key, report } : { key, error: 'This file is not a valid Scryfix report.' })
+      })
       .catch(() => setResult({ key, error: 'Could not load this report from GitHub.' }))
   }, [owner, repo, branch, path, key])
 

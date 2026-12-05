@@ -1,5 +1,6 @@
 import type { ScryfallCard } from '../lib/scryfall'
 import type { Attachment, WizardAnswers, WizardConfig } from '../wizard/types'
+import { isStepMissing } from '../wizard/validation'
 import { FORMAT_EXTENSIONS, type ImageFormat } from './attachmentRules'
 import type { Report, ReportAttachmentItem } from './types'
 
@@ -100,7 +101,9 @@ export function buildReport({
     }
   }
 
-  const missing = wizard.steps.filter((step) => skipped[step.id]).map((step) => step.id)
+  const missing = wizard.steps
+    .filter((step) => isStepMissing(step, answers[step.id], skipped[step.id]))
+    .map((step) => step.id)
 
   const report: Report = {
     schema_version: '1.0',

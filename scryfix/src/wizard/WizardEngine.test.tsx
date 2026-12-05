@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { pngFile } from '../test-utils/imageFixtures'
 import { makeCard } from '../test-utils/scryfallFixtures'
 import WizardEngine from './WizardEngine'
 import { missingImageLanguageWizard } from './wizards/missingImageLanguage'
@@ -67,10 +68,10 @@ describe('WizardEngine', () => {
     await userEvent.click(screen.getByRole('checkbox'))
     expect(screen.getByRole('checkbox')).toBeChecked()
 
-    const file = new File(['data'], 'fix.png', { type: 'image/png' })
-    await userEvent.upload(screen.getByLabelText('Upload image', { selector: 'input' }), file)
+    await userEvent.upload(screen.getByLabelText('Upload image', { selector: 'input' }), pngFile('fix.png'))
 
-    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    // The upload is checked asynchronously (its content is sniffed) before it lands in the list.
+    await waitFor(() => expect(screen.getByRole('checkbox')).not.toBeChecked())
     expect(nextButton()).toBeEnabled()
   })
 

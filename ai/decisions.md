@@ -2,6 +2,20 @@
 
 Chronological, most-recent first. Each entry: what was decided/found, why, and where it's implemented.
 
+## Uploads are judged by their content, not their name — and named after it
+
+`AttachmentsStep` runs every picked file through `inspectAttachmentFile()`
+(`src/report/attachmentRules.ts`) before accepting it: 10 MB cap, and the first bytes must be a PNG,
+JPEG, GIF, WebP or AVIF signature. `File.type` is useless for this — the browser derives it from the
+extension — and `accept="image/*"` is only a picker hint. The sniffed format is stored on the
+attachment (`AttachmentValue.format`) and `buildReport()` names the committed file from it
+(`FORMAT_EXTENSIONS`: always lower-case, `.jpg` for every JPEG), so a camera's `IMG_1234.JPG` or a
+JPEG saved as `.png` can't produce a path the report-PR CI check rejects or that the case-sensitive
+image globs in `stats-snapshot.yml` miss. HEIC and SVG are refused on purpose (no universal browser
+rendering / scriptable). The same limits exist in the CI validator — change both together.
+Test gotcha: `new File(['data'], 'x.png')` is no longer a valid upload; use `pngFile()`/`jpegFile()`
+from `src/test-utils/imageFixtures.ts`, and `waitFor` the result — the check is async.
+
 ## Report-PR CI: validator runs from the base branch, PR tree is data only
 
 `.github/workflows/validate-reports.yml` checks out the PR into `pr/` and the base sha into `base/`,

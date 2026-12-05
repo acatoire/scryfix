@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { MAX_ATTACHMENT_BYTES } from '../../report/attachmentRules'
+import { jpegFile, pngFile } from '../../test-utils/imageFixtures'
 import type { Attachment, WizardStepDef } from '../types'
 import AttachmentsStep from './AttachmentsStep'
 
@@ -28,14 +30,59 @@ describe('AttachmentsStep', () => {
     const onChange = vi.fn()
     render(<AttachmentsStep step={step} value={[]} onChange={onChange} />)
 
-    const file = new File(['data'], 'card.png', { type: 'image/png' })
+    const file = pngFile()
     const input = screen.getByLabelText('Upload image', { selector: 'input' })
     await userEvent.upload(input, file)
 
-    expect(onChange).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
     const added = onChange.mock.calls[0][0] as Attachment[]
     expect(added).toHaveLength(1)
-    expect(added[0].value).toMatchObject({ kind: 'file', file })
+    expect(added[0].value).toMatchObject({ kind: 'file', file, format: 'png' })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('states the accepted formats and size limit', () => {
+    render(<AttachmentsStep step={step} value={[]} onChange={() => {}} />)
+    expect(screen.getByText('PNG, JPEG, GIF, WebP or AVIF, up to 10.0 MB each.')).toBeInTheDocument()
+  })
+
+  it('rejects a file that is not really an image, and says why', async () => {
+    const onChange = vi.fn()
+    render(<AttachmentsStep step={step} value={[]} onChange={onChange} />)
+
+    const fake = new File(['<html>'], 'card.png', { type: 'image/png' })
+    await userEvent.upload(screen.getByLabelText('Upload image', { selector: 'input' }), fake)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'card.png is not a supported image — use PNG, JPEG, GIF, WebP or AVIF.',
+    )
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('keeps the valid files of a batch and lists only the rejected ones', async () => {
+    const onChange = vi.fn()
+    render(<AttachmentsStep step={step} value={[]} onChange={onChange} />)
+
+    const tooBig = pngFile('huge.png')
+    Object.defineProperty(tooBig, 'size', { value: MAX_ATTACHMENT_BYTES + 1 })
+    const good = jpegFile('IMG_1234.JPG')
+    await userEvent.upload(screen.getByLabelText('Upload image', { selector: 'input' }), [tooBig, good])
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/huge\.png is 10\.0 MB — the limit is 10\.0 MB/)
+    const added = onChange.mock.calls[0][0] as Attachment[]
+    expect(added).toHaveLength(1)
+    expect(added[0].value).toMatchObject({ kind: 'file', file: good, format: 'jpeg' })
+  })
+
+  it('clears a previous rejection once a valid file is added', async () => {
+    render(<AttachmentsStep step={step} value={[]} onChange={() => {}} />)
+    const input = screen.getByLabelText('Upload image', { selector: 'input' })
+
+    await userEvent.upload(input, new File(['nope'], 'notes.png', { type: 'image/png' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+
+    await userEvent.upload(input, pngFile())
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
   })
 
   it('adds a pasted url as a url-kind attachment and clears the draft', async () => {

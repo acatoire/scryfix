@@ -115,8 +115,8 @@ inherit `defaults.run.working-directory` the way `run:` steps do.
 and `UPSTREAM_REPO` in `src/lib/github.ts` was initially pointed at a separate `acatoire/scryfix-reports`
 per that doc — but that repo doesn't exist, and the user corrected this: the real target is the app's
 own repo, `acatoire/scryfix`, with reports living under a `/reports` folder inside it rather than a
-second repo. `UPSTREAM_REPO` now points there. The plan doc's separate-repo diagram hasn't been updated
-to match — treat `UPSTREAM_REPO`'s actual value as the source of truth over that doc for now.
+second repo. `UPSTREAM_REPO` now points there. (`doc/project-plan.md` §2/§4.5 were brought in line
+in the #20 cleanup.)
 
 ## GitHub write client (`src/lib/github.ts`) — fork-then-clone is async, retry the ref fetch
 

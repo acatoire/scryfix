@@ -45,3 +45,8 @@
     line-height: 1;
   }
 }
+
+.stats-stale-notice {
+  font-size: 0.9em;
+  opacity: 0.8;
+}

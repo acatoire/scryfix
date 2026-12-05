@@ -37,7 +37,9 @@ wizard already shipped in Phase 1.
    external refs read-only, no auth needed. History graphs (`src/components/TimeSeriesChart.tsx`,
    hand-rolled inline SVG, no chart library) read `stats/history.json`, appended daily by the new
    `.github/workflows/stats-snapshot.yml` — a static site can't compute "over time" live, so that file
-   is the one piece of dashboard data that isn't fetched fresh from the API on every visit.)
+   is the one piece of dashboard data that isn't fetched fresh from the API on every visit. The same
+   workflow also writes `stats/open-reports.json`, an index of open PRs and their report paths that keeps
+   the dashboard within GitHub's anonymous rate limit — see `ai/decisions.md`.)
 3. - [x] Add a specific schema.json to trace history of reports schema evolution. Will allow in the future to make
      migration task. This file will be used to validate the report.json file and will be updated when a new field is
      added or removed. We will try to have only one schema.json file for all wizards as long as possible.

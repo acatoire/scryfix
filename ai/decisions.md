@@ -2,6 +2,17 @@
 
 Chronological, most-recent first. Each entry: what was decided/found, why, and where it's implemented.
 
+## Snapshot data lives on the `stats` branch
+
+`stats-snapshot.yml` used to commit `stats/history.json` to `main` every day, so four commits out of
+five on `main` were `chore: append stats snapshot …`. The two data files (`history.json`,
+`open-reports.json`, at the branch root) now live on an orphan `stats` branch: the workflow still runs
+from `main` and measures the `main` checkout, but checks `stats` out into `stats-branch/` and pushes
+there. The app reads them from `raw.githubusercontent.com/…/stats/…` (`STATS_BRANCH` in
+`githubRead.ts`). Older entries below that say `stats/history.json` on `main` describe the layout
+before this. Don't merge `stats` into anything, and don't delete it — the dashboard's history is only
+there.
+
 ## The PAT stand-in needs a *classic* token (`public_repo`)
 
 Per GitHub's docs (checked 2026-12-05), only classic personal access tokens have write access to
@@ -26,7 +37,7 @@ lock-out that retrying would only extend).
 
 `/stats` is anonymous, and anonymous `api.github.com` is 60 requests an hour per IP. Listing PRs is one
 request, but finding each PR's `report.json` was one `pulls.listFiles` per open PR — 10 open PRs meant
-5 page loads an hour. `stats-snapshot.yml` now also writes `stats/open-reports.json` (every open PR,
+5 page loads an hour. `stats-snapshot.yml` now also writes `open-reports.json` (every open PR,
 its head, and its report path or `null` for a code PR), fetched from `raw.githubusercontent.com`,
 which that quota doesn't cover. `StatsDashboard.loadRows()` still asks the API for the live PR list
 (one request, so a report opened a minute ago shows up) and takes the path from the index when the

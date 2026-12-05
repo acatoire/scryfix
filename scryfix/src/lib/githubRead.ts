@@ -75,11 +75,14 @@ export interface StatsSnapshot {
   repo_size_bytes: number
 }
 
+// The daily snapshot files live on their own branch, so their commits stay out of main's history.
+const STATS_BRANCH = 'stats'
+
 // Written by .github/workflows/stats-snapshot.yml — a static site can't compute "history" live, so
 // this is the one piece of dashboard data that isn't fetched fresh from the API on every visit.
 export async function getStatsHistory(upstream: GitHubTarget): Promise<StatsSnapshot[]> {
   try {
-    return await getRawJson<StatsSnapshot[]>(upstream.owner, upstream.repo, 'main', 'stats/history.json')
+    return await getRawJson<StatsSnapshot[]>(upstream.owner, upstream.repo, STATS_BRANCH, 'history.json')
   } catch {
     return []
   }
@@ -131,8 +134,8 @@ export async function getOpenReportsIndex(upstream: GitHubTarget): Promise<OpenR
     const raw = await getRawJson<{ generated_at?: unknown; pull_requests?: unknown }>(
       upstream.owner,
       upstream.repo,
-      'main',
-      'stats/open-reports.json',
+      STATS_BRANCH,
+      'open-reports.json',
     )
     if (typeof raw?.generated_at !== 'string' || !Array.isArray(raw.pull_requests)) return null
     return {

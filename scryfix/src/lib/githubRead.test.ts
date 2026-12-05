@@ -191,6 +191,7 @@ describe('githubRead', () => {
         json: async () => [{ date: '2026-01-01', open_prs: 1, image_count: 2, repo_size_bytes: 300 }],
       })
       const history = await getStatsHistory(upstream)
+      expect(global.fetch).toHaveBeenCalledWith('https://raw.githubusercontent.com/acatoire/scryfix/stats/history.json')
       expect(history).toEqual([{ date: '2026-01-01', open_prs: 1, image_count: 2, repo_size_bytes: 300 }])
     })
 
@@ -213,14 +214,14 @@ describe('githubRead', () => {
       report_path: 'reports/afc/183/report-1.json',
     }
 
-    it('reads stats/open-reports.json off main and maps its entries', async () => {
+    it('reads open-reports.json off the stats branch and maps its entries', async () => {
       global.fetch = vi.fn().mockResolvedValue({
         ok: true,
         json: async () => ({ generated_at: '2026-12-05T03:17:00Z', pull_requests: [entry] }),
       })
       const index = await getOpenReportsIndex(upstream)
       expect(global.fetch).toHaveBeenCalledWith(
-        'https://raw.githubusercontent.com/acatoire/scryfix/main/stats/open-reports.json',
+        'https://raw.githubusercontent.com/acatoire/scryfix/stats/open-reports.json',
       )
       expect(index).toEqual({
         generatedAt: '2026-12-05T03:17:00Z',

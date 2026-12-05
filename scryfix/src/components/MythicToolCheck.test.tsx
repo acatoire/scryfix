@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { makeCard } from '../test-utils/scryfallFixtures'
 import MythicToolCheck from './MythicToolCheck'
 
-const checkboxLabel = 'Also search this card on mythic.tool'
+const checkboxLabel = 'Also search this card on Mythic Tools'
 
 describe('MythicToolCheck', () => {
   it('shows no link until the checkbox is ticked', async () => {
@@ -14,8 +14,8 @@ describe('MythicToolCheck', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByLabelText(checkboxLabel))
-    const link = screen.getByRole('link', { name: 'Search Fire // Ice on mythic.tool' })
-    expect(link).toHaveAttribute('href', 'https://mythic.tool/?q=Fire%20%2F%2F%20Ice')
+    const link = screen.getByRole('link', { name: 'Search Fire // Ice on Mythic Tools' })
+    expect(link).toHaveAttribute('href', 'https://mythic.tools/cards/search?q=Fire%20%2F%2F%20Ice')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noreferrer')
   })

@@ -67,15 +67,15 @@ describe('DuplicateCheck', () => {
     expect(onStart).toHaveBeenCalledWith('other')
   })
 
-  it('offers a mythic.tool search for the card', async () => {
+  it('offers a Mythic Tools search for the card', async () => {
     findRelatedReports.mockResolvedValue([])
     render(<DuplicateCheck card={card} onStart={() => {}} onCancel={() => {}} />)
     await screen.findByText('No existing reports for this card.')
 
-    await userEvent.click(screen.getByLabelText('Also search this card on mythic.tool'))
-    expect(screen.getByRole('link', { name: `Search ${card.name} on mythic.tool` })).toHaveAttribute(
+    await userEvent.click(screen.getByLabelText('Also search this card on Mythic Tools'))
+    expect(screen.getByRole('link', { name: `Search ${card.name} on Mythic Tools` })).toHaveAttribute(
       'href',
-      `https://mythic.tool/?q=${encodeURIComponent(card.name)}`,
+      `https://mythic.tools/cards/search?q=${encodeURIComponent(card.name)}`,
     )
   })
 

@@ -370,9 +370,11 @@ looks up another printing of the same card; the wizard asks for the missing set 
 stays pure and the same printing always lands in the same folder — which is what makes the duplicate
 check for `_unlisted` meaningful.
 
-## mythic.tool search URL is unverified; multi-database compare was cancelled
+## Mythic Tools search link; multi-database compare was cancelled
 
-`MythicToolCheck` (phase 3 item 6) links to `https://mythic.tool/?q={card name}`. That URL was written
-from memory without checking the live site — verify it before relying on the link. Phase 3 item 9 (extend
+`MythicToolCheck` (phase 3 item 6) links to `https://mythic.tools/cards/search?q={card name}`. The site is
+**mythic.tools** — the plan's "mythic.tool" is not a domain at all (there is no `.tool` TLD), and the first
+version of the link pointed there. Checked on 2026-12-05: `/cards/search` is in the site's sitemap and the
+page served for `?q=Cold-Eyed+Selkie` carries the query in its title. Phase 3 item 9 (extend
 the checkbox into a multi-database compare tool, e.g. Gatherer/Cardmarket) was cancelled: keep the single
-mythic.tool checkbox, no database registry.
+Mythic Tools checkbox, no database registry.

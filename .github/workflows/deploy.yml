@@ -3,6 +3,11 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+    # Only what ends up in the built site. Merging a report PR (reports/**), a stats snapshot or a
+    # doc change leaves the app byte-for-byte identical — no point rebuilding and redeploying it.
+    paths:
+      - 'scryfix/**'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:

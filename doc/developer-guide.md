@@ -80,7 +80,8 @@ type/size) — rules and safety notes in [`report-pr-validation.md`](report-pr-v
 
 ## 7. Deployment
 
-`.github/workflows/deploy.yml` lints, tests, builds, and deploys `scryfix/` to GitHub Pages on every push to `main` (or
-manual dispatch). `vite.config.ts` sets `base: '/scryfix/'` for production builds only — the dev server still serves
+`.github/workflows/deploy.yml` lints, tests, builds, and deploys `scryfix/` to GitHub Pages on every push to `main` that
+changes something under `scryfix/` (or on manual dispatch) — merging a report, a stats snapshot or a doc change does not
+redeploy. `test.yml` runs on pull requests and on pushes to `main`. `vite.config.ts` sets `base: '/scryfix/'` for production builds only — the dev server still serves
 from `/`. One-time repo setting required: Settings → Pages → Source → **GitHub Actions**. Once live, the URL goes in the
 root README's "Website" field.

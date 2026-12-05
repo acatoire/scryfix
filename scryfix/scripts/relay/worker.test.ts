@@ -101,6 +101,33 @@ describe('CORS relay', () => {
     expect(await response.json()).toMatchObject({ error: 'relay_upstream_error' })
   })
 
+  it('refuses a caller over the rate limit without calling GitHub, counting by IP address', async () => {
+    const limit = vi.fn().mockResolvedValue({ success: false })
+    const request = post('/login/device/code')
+    request.headers.set('CF-Connecting-IP', '203.0.113.7')
+    const response = await worker.fetch(request, { ...env, RATE_LIMITER: { limit } })
+
+    expect(response.status).toBe(429)
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(env.ALLOWED_ORIGIN)
+    expect(limit).toHaveBeenCalledWith({ key: '203.0.113.7' })
+    expect(upstreamFetch).not.toHaveBeenCalled()
+  })
+
+  it('forwards a caller under the rate limit, and does not count a preflight or a refused request', async () => {
+    const limit = vi.fn().mockResolvedValue({ success: true })
+    const limited = { ...env, RATE_LIMITER: { limit } }
+    const preflight = new Request('https://relay.example/login/device/code', {
+      method: 'OPTIONS',
+      headers: { Origin: env.ALLOWED_ORIGIN },
+    })
+    await worker.fetch(preflight, limited)
+    await worker.fetch(post('/acatoire/scryfix'), limited)
+    expect(limit).not.toHaveBeenCalled()
+
+    expect((await worker.fetch(post('/login/device/code'), limited)).status).toBe(200)
+    expect(limit).toHaveBeenCalledTimes(1)
+  })
+
   it('answers 500 rather than relaying anything when it is not configured', async () => {
     const response = await worker.fetch(post('/login/device/code'), { ALLOWED_ORIGIN: env.ALLOWED_ORIGIN })
     expect(response.status).toBe(500)

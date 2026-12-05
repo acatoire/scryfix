@@ -170,8 +170,8 @@ n- **GitHub OAuth Device Flow**, no client secret required.
 ### 4.6 Merge Policy
 
 - Small maintainer team reviews and merges manually — no auto-merge in v1.
-- Future: could add CI validation (schema lint, image size checks) as a GitHub Action on PR open — not required for MVP
-  but easy to bolt on later since it's just a repo.
+- CI validation (schema, folder/path, attachment type and size) runs on every PR that touches `/reports` —
+  `.github/workflows/validate-reports.yml`, rules in [`report-pr-validation.md`](report-pr-validation.md).
 
 ---
 

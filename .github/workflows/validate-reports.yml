@@ -1,0 +1,90 @@
+name: Validate report PR
+
+# Checks every pull request that touches /reports against the rules in
+# doc/report-pr-validation.md. Runs on all PRs (no `paths:` filter) and exits early when there is
+# nothing to check, so it can be made a required status check without leaving code PRs waiting on
+# a check that never reports.
+#
+# `pull_request`, not `pull_request_target`: a PR from a fork then gets a read-only token and no
+# secrets, and this check needs neither.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-reports-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      # The PR's tree is data only: it is read by the validator, never installed, imported or run.
+      # Default ref for this event is the merge commit, whose first parent is the base branch.
+      - name: Check out the PR (data only)
+        uses: actions/checkout@v7
+        with:
+          path: pr
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: List changed files
+        id: changed
+        working-directory: pr
+        run: |
+          # -z: NUL-separated, so paths with spaces or non-ASCII characters arrive intact.
+          git diff --no-renames --name-status -z HEAD^1 HEAD > "$RUNNER_TEMP/changed"
+          if tr '\0' '\n' < "$RUNNER_TEMP/changed" | grep -q '^reports/'; then
+            echo "touches_reports=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "touches_reports=false" >> "$GITHUB_OUTPUT"
+            echo "No files under reports/ changed — nothing to validate."
+          fi
+
+      # The validator and the schema come from the base branch, so a PR can't loosen the rules it
+      # is checked against.
+      - name: Check out the base branch (validator + schema)
+        if: steps.changed.outputs.touches_reports == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Locate the validator
+        id: tools
+        if: steps.changed.outputs.touches_reports == 'true'
+        run: |
+          if [ -f base/scryfix/scripts/validateReportPr.ts ]; then
+            echo "dir=base" >> "$GITHUB_OUTPUT"
+          else
+            # Only reachable while the base branch predates this check (i.e. on the PR that
+            # introduces it): fall back to the PR's own copy so that PR can exercise the workflow.
+            echo "::notice::The base branch has no validator yet — using the one from this pull request."
+            echo "dir=pr" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: pnpm/action-setup@v6
+        if: steps.changed.outputs.touches_reports == 'true'
+        with:
+          package_json_file: ${{ steps.tools.outputs.dir }}/scryfix/package.json
+
+      - uses: actions/setup-node@v7
+        if: steps.changed.outputs.touches_reports == 'true'
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: ${{ steps.tools.outputs.dir }}/scryfix/pnpm-lock.yaml
+
+      - name: Install validator dependencies
+        if: steps.changed.outputs.touches_reports == 'true'
+        working-directory: ${{ steps.tools.outputs.dir }}/scryfix
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Validate reports
+        if: steps.changed.outputs.touches_reports == 'true'
+        working-directory: ${{ steps.tools.outputs.dir }}/scryfix
+        run: node scripts/validateReportPr.ts --root "$GITHUB_WORKSPACE/pr" --changed "$RUNNER_TEMP/changed"

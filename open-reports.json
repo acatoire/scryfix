@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-05T18:23:33Z",
+  "generated_at": "2026-12-06T12:02:35Z",
   "pull_requests": [
     {
       "number": 2,
@@ -10,7 +10,10 @@
       "head_branch": "408238a5-d393-4433-adf5-bd61fa8ee061",
       "author": "acatoire",
       "created_at": "2026-08-09T16:46:11Z",
-      "report_path": "reports/war/184/408238a5-d393-4433-adf5-bd61fa8ee061.json"
+      "report_path": "reports/war/184/408238a5-d393-4433-adf5-bd61fa8ee061.json",
+      "report_paths": [
+        "reports/war/184/408238a5-d393-4433-adf5-bd61fa8ee061.json"
+      ]
     },
     {
       "number": 3,
@@ -21,73 +24,22 @@
       "head_branch": "fb94713d-56a4-4db6-8fe1-eb749c87bc9f",
       "author": "acatoire",
       "created_at": "2026-08-09T17:09:18Z",
-      "report_path": "reports/mkm/149/fb94713d-56a4-4db6-8fe1-eb749c87bc9f.json"
+      "report_path": "reports/mkm/149/fb94713d-56a4-4db6-8fe1-eb749c87bc9f.json",
+      "report_paths": [
+        "reports/mkm/149/fb94713d-56a4-4db6-8fe1-eb749c87bc9f.json"
+      ]
     },
     {
-      "number": 5,
-      "title": "feat(anti-spam): gate submissions on wizard duration and PR delay",
-      "html_url": "https://github.com/acatoire/scryfix/pull/5",
+      "number": 37,
+      "title": "Prepare the sign-in relay for deployment on Cloudflare",
+      "html_url": "https://github.com/acatoire/scryfix/pull/37",
       "head_owner": "acatoire",
       "head_repo": "scryfix",
-      "head_branch": "acatoire-split-4-1-anti-spam",
+      "head_branch": "axel/relay-deploy-prep",
       "author": "acatoire",
-      "created_at": "2026-09-30T19:13:38Z",
-      "report_path": null
-    },
-    {
-      "number": 6,
-      "title": "feat(wizards): wrong_image_language, other, unlisted_printing + duplicate check",
-      "html_url": "https://github.com/acatoire/scryfix/pull/6",
-      "head_owner": "acatoire",
-      "head_repo": "scryfix",
-      "head_branch": "acatoire-split-4-2-wizards",
-      "author": "acatoire",
-      "created_at": "2026-09-30T19:21:59Z",
-      "report_path": null
-    },
-    {
-      "number": 7,
-      "title": "feat(duplicate-check): add mythic.tool search checkbox",
-      "html_url": "https://github.com/acatoire/scryfix/pull/7",
-      "head_owner": "acatoire",
-      "head_repo": "scryfix",
-      "head_branch": "acatoire-split-4-3-mythic-tool",
-      "author": "acatoire",
-      "created_at": "2026-09-30T19:26:25Z",
-      "report_path": null
-    },
-    {
-      "number": 8,
-      "title": "feat(duplicate-check): 👍/comment flow on open reports (phase 3 item 7)",
-      "html_url": "https://github.com/acatoire/scryfix/pull/8",
-      "head_owner": "acatoire",
-      "head_repo": "scryfix",
-      "head_branch": "acatoire-split-4-4-thumbs-up-flow",
-      "author": "acatoire",
-      "created_at": "2026-09-30T19:31:39Z",
-      "report_path": null
-    },
-    {
-      "number": 9,
-      "title": "feat(wizard): multi-card reports submitted as one PR (phase 3 item 8)",
-      "html_url": "https://github.com/acatoire/scryfix/pull/9",
-      "head_owner": "acatoire",
-      "head_repo": "scryfix",
-      "head_branch": "acatoire-split-4-5-multi-card",
-      "author": "acatoire",
-      "created_at": "2026-09-30T19:39:05Z",
-      "report_path": null
-    },
-    {
-      "number": 10,
-      "title": "feat(auth): GitHub Device Flow client + CORS relay (phase 3 item 5, code only)",
-      "html_url": "https://github.com/acatoire/scryfix/pull/10",
-      "head_owner": "acatoire",
-      "head_repo": "scryfix",
-      "head_branch": "acatoire-split-4-6-device-flow",
-      "author": "acatoire",
-      "created_at": "2026-10-01T05:40:31Z",
-      "report_path": null
+      "created_at": "2026-12-05T21:47:06Z",
+      "report_path": null,
+      "report_paths": []
     }
   ]
 }

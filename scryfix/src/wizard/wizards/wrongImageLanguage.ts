@@ -7,6 +7,9 @@ export const wrongImageLanguageWizard: WizardConfig = {
   schemaVersion: '1.0',
   id: 'wrong_image_language',
   title: 'Image shown in the wrong language',
+  description:
+    'Replace the image Scryfall shows for a language version: it is wrong (another language, another ' +
+    'card), or it is the English image with the "localized image not available" banner.',
   steps: [
     {
       kind: 'select',

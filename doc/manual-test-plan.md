@@ -78,7 +78,7 @@ _Last change: collector numbers with special characters; clearer Scryfall error 
 
 ## 1b. Known reports and choice of wizard
 
-_Last change: "👍 Still present" on an open report — reaction plus optional comment (PR #8)._
+_Last change: the wizard choice is a list of radio cards, each with an explanation; "Missing language version" renamed._
 
 1. For a card with no report: "Checking existing reports…" then "No existing reports for this card."
 2. For a card that has an **open** report PR (use one of the open ones, or one you opened in
@@ -89,8 +89,10 @@ _Last change: "👍 Still present" on an open report — reaction plus optional 
 5. Block `api.github.com` in dev tools and look the card up again: open reports from the snapshot
    are still listed (or "Could not check existing reports — you can still continue." if the
    snapshot is unreachable too). "Start report" works either way.
-6. The "What kind of problem is it?" list offers the four wizards: missing image for a language,
-   image shown in the wrong language, printing missing from Scryfall, other data error.
+6. "What kind of problem is it?" shows the four wizards as radio cards, each with a title and a
+   short explanation: Missing language version, Image shown in the wrong language, Printing missing
+   from Scryfall, Other data error. The first is selected; tapping anywhere on a card selects it
+   and highlights it. Check it on a phone-width window too: the cards stack and the text wraps.
 7. "Back" returns to the card lookup. "Start report" opens the chosen wizard.
 8. Tick "Also search this card on Mythic Tools": a link "Search {card} on Mythic Tools" appears. It
    opens `mythic.tools/cards/search` in a new tab with the card name already searched. Try a card
@@ -114,7 +116,7 @@ _Last change: "👍 Still present" on an open report — reaction plus optional 
 
 _Last change: links are validated; the "incomplete" box only shows while the step is empty (#17, #18)._
 
-Wizard: "Missing image for a specific language", 5 steps.
+Wizard: "Missing language version", 5 steps.
 
 1. **Language** — pick a language. A preview of that language's printing appears next to the form
    (or "No image found on Scryfall for this language…"). "Next" works.
@@ -149,7 +151,7 @@ Wizard: "Missing image for a specific language", 5 steps.
 
 _Last change: first version; unlisted-printing folder key normalized, set-code errors told apart (PR #6)._
 
-Section 2 covers "Missing image for a specific language". Run each of the others once, up to the
+Section 2 covers "Missing language version". Run each of the others once, up to the
 review screen, and check `report.json` there.
 
 1. **Image shown in the wrong language** — two language questions, then the same upload, evidence,

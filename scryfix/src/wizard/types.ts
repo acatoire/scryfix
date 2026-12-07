@@ -27,6 +27,8 @@ export interface WizardConfig {
   schemaVersion: '1.0'
   id: string
   title: string
+  // One or two sentences under the title in the wizard picker: when this is the right report.
+  description?: string
   steps: WizardStepDef[]
 }
 

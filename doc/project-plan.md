@@ -209,7 +209,7 @@ submission (client-side validation, since there's no server to enforce it).
 {
   "schema_version": "1.0",
   "id": "missing_image_language",
-  "title": "Missing image for a specific language",
+  "title": "Missing language version",
   "steps": [
     {
       "ref": "card_lookup"

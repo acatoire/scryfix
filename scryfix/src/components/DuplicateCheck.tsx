@@ -136,16 +136,34 @@ function DuplicateCheck({ card, onStart, onCancel, lockedWizardId }: DuplicateCh
           Same kind of problem as the other cards of this report: <strong>{lockedWizard.title}</strong>.
         </p>
       ) : (
-        <label className="wizard-field">
-          What kind of problem is it?
-          <select value={wizardId} onChange={(event) => setWizardId(event.target.value)}>
-            {WIZARDS.map((wizard) => (
-              <option key={wizard.id} value={wizard.id}>
-                {wizard.title}
-              </option>
-            ))}
-          </select>
-        </label>
+        // Radio cards rather than a <select>: each choice carries its explanation, and they are easier
+        // to tap on a phone than a native dropdown.
+        <fieldset className="wizard-choice" role="radiogroup" aria-labelledby="wizard-choice-legend">
+          <legend id="wizard-choice-legend">What kind of problem is it?</legend>
+          {WIZARDS.map((wizard) => (
+            <label key={wizard.id} className="wizard-choice-option">
+              <input
+                type="radio"
+                name="wizard"
+                value={wizard.id}
+                checked={wizardId === wizard.id}
+                onChange={() => setWizardId(wizard.id)}
+                aria-labelledby={`wizard-choice-${wizard.id}`}
+                aria-describedby={wizard.description ? `wizard-choice-${wizard.id}-desc` : undefined}
+              />
+              <span className="wizard-choice-text">
+                <span id={`wizard-choice-${wizard.id}`} className="wizard-choice-title">
+                  {wizard.title}
+                </span>
+                {wizard.description && (
+                  <span id={`wizard-choice-${wizard.id}-desc`} className="wizard-choice-description">
+                    {wizard.description}
+                  </span>
+                )}
+              </span>
+            </label>
+          ))}
+        </fieldset>
       )}
 
       <div className="wizard-nav">

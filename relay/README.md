@@ -10,6 +10,9 @@ the request body is rebuilt rather than forwarded: the OAuth App's client id, th
 is the device code. Someone calling it directly (the `Origin` check only stops browsers) can start
 or poll a Scryfix sign-in and nothing else.
 
+Live at `https://scryfix-cors-relay.axel-catoire.workers.dev`. After a change to this folder, redeploy by
+hand with step 3 below — nothing does it automatically.
+
 ## Deploy
 
 A free Cloudflare account is enough (100,000 requests a day; a sign-in uses about ten).

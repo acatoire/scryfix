@@ -7,7 +7,7 @@ Each can be built and shipped on its own, in any order, once Phase 2's GitHub wr
 3. - [x] **Duplicate/related-report check** (merged + open PRs) — surfaces existing reports on a card before/while filling the
    wizard, per §4.3.
 4. - [x] **Additional wizards**: `unlisted_printing`.
-5. - [ ] **CORS relay + real Device Flow auth** (§4.1) — deploy the stateless CORS-relay function (Cloudflare Worker or
+5. - [x] **CORS relay + real Device Flow auth** (§4.1) — deploy the stateless CORS-relay function (Cloudflare Worker or
       equivalent) and swap the step-1 PAT stand-in for actual Device Flow (code + link, polling through the relay,
       mandatory sign-in gate, no anonymous PRs). Last step because it's the one piece with an external deploy dependency;
       everything built in steps 2-4 already talks to `api.github.com` directly and needs no rework — only the
@@ -41,10 +41,10 @@ them.
 - Items 1, 2, 4: `src/wizard/wizards/` (registry in `index.ts`); new step kinds `text` and `setCode`, and `select`
   now accepts static `options`. `unlisted_printing` fills the report's `unlisted` block (see `ai/decisions.md`).
 - Item 3: `src/lib/duplicates.ts` + `src/components/DuplicateCheck.tsx`, shown between card lookup and wizard.
-- Item 5: **code done, deployment still open** — `src/lib/deviceFlow.ts`, `relay/` (Cloudflare Worker), and
-  `GitHubConnect` switches to Device Flow once `VITE_CORS_RELAY_URL` is set (the client id lives on the relay). The relay
-  still has to be deployed and an OAuth App registered, then its address set as the repository variable
-  `CORS_RELAY_URL` (`relay/README.md`); tick this box when that is done.
+- Item 5: `src/lib/deviceFlow.ts`, `relay/` (Cloudflare Worker, deployed 2026-12-07 at
+  `https://scryfix-cors-relay.axel-catoire.workers.dev`), and `GitHubConnect` switches to Device Flow because the
+  repository variable `CORS_RELAY_URL` is set (`deploy.yml` → `VITE_CORS_RELAY_URL`; the client id lives on the relay).
+  Redeploying the relay after a change to `relay/` is manual: `cd relay && npx wrangler@latest deploy`.
 - Item 6: `src/components/MythicToolCheck.tsx`, rendered in `DuplicateCheck` below the known-reports list. It
   links to `https://mythic.tools/cards/search?q={name}` (the site is mythic.tools — see `ai/decisions.md`).
 - Item 7: open PRs only (`confirmOpenReport()` — 👍 + optional comment); merged reports have no tracking issue yet.

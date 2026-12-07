@@ -47,7 +47,7 @@ describe('GitHubConnect (Device Flow configured)', () => {
     const onConnected = vi.fn()
     render(<GitHubConnect onConnected={onConnected} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in with GitHub' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Connect GitHub to publish this report' }))
     expect(await screen.findByText('ABCD-1234')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'https://github.com/login/device' })).toBeInTheDocument()
 
@@ -61,10 +61,10 @@ describe('GitHubConnect (Device Flow configured)', () => {
     pollForToken.mockRejectedValue(new Error('Sign-in was denied on GitHub.'))
     render(<GitHubConnect onConnected={() => {}} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in with GitHub' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Connect GitHub to publish this report' }))
 
     expect(await screen.findByText('Sign-in was denied on GitHub.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Sign in with GitHub' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Connect GitHub to publish this report' })).toBeEnabled()
   })
 
   it('cancels the sign-in from the Cancel button, without an error message', async () => {
@@ -76,12 +76,12 @@ describe('GitHubConnect (Device Flow configured)', () => {
     const onConnected = vi.fn()
     render(<GitHubConnect onConnected={onConnected} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in with GitHub' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Connect GitHub to publish this report' }))
     await screen.findByText('ABCD-1234')
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(screen.queryByText('ABCD-1234')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Sign in with GitHub' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Connect GitHub to publish this report' })).toBeEnabled()
     expect(screen.queryByText(/cancelled/)).not.toBeInTheDocument()
     expect(pollForToken.mock.calls[0][2].signal.aborted).toBe(true)
     expect(onConnected).not.toHaveBeenCalled()
@@ -92,7 +92,7 @@ describe('GitHubConnect (Device Flow configured)', () => {
     pollForToken.mockReturnValue(new Promise(() => {}))
     const { unmount } = render(<GitHubConnect onConnected={() => {}} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in with GitHub' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Connect GitHub to publish this report' }))
     await screen.findByText('ABCD-1234')
     unmount()
 
@@ -114,15 +114,27 @@ describe('GitHubConnect (Device Flow configured)', () => {
     mockGetAuthenticated.mockRejectedValue({ status: 401 })
     render(<GitHubConnect onConnected={() => {}} />)
 
-    expect(await screen.findByRole('button', { name: 'Sign in with GitHub' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: 'Connect GitHub to publish this report' })).toBeEnabled()
     expect(mockSetToken).toHaveBeenCalledWith(null)
+  })
+
+  it('names the button after what signing in is for, and says what the access covers', () => {
+    render(<GitHubConnect onConnected={() => {}} purpose="confirm" />)
+
+    expect(screen.getByRole('button', { name: 'Connect GitHub to confirm this report' })).toBeInTheDocument()
+    expect(screen.getByText(/Your password never comes through this site/)).toBeInTheDocument()
+    expect(screen.getByText(/No private repository, no email address/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Settings → Applications' })).toHaveAttribute(
+      'href',
+      'https://github.com/settings/applications',
+    )
   })
 
   it('uses a generic message for non-Error failures', async () => {
     requestDeviceCode.mockRejectedValue('nope')
     render(<GitHubConnect onConnected={() => {}} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in with GitHub' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Connect GitHub to publish this report' }))
 
     expect(await screen.findByText('Could not sign in to GitHub.')).toBeInTheDocument()
   })

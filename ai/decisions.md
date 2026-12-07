@@ -435,7 +435,13 @@ Rules the relay and its client follow (set while updating PR #10):
   Scryfix's own app whatever body is sent, and the live site shows a code with no CSP violation.
   The limit is loose in practice — 120 calls in a few seconds got 15 refusals, and an earlier 80 got
   none: it slows a flood down, it does not hold anyone to exactly 30 a minute.
-- Not verified: a sign-in carried to the end (authorizing on GitHub with a real account).
+- The sign-in form states what the access covers (password never seen, kept in the tab only, public
+  repositories only, how to withdraw it). Those sentences describe the code — sessionStorage in
+  `githubAuth.ts`, the `public_repo` scope pinned by the relay, a relay that forwards without storing —
+  so a change to any of the three must change the text. It deliberately does not say "we cannot
+  access anything": the token does pass through the relay, and `public_repo` allows writing to the
+  user's public repositories; the honest claim is that nothing keeps it.
+- A sign-in carried to the end on the live site was confirmed by the owner on 2026-12-07.
 
 ## "+1" on reports only covers open PRs
 

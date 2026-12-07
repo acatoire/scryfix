@@ -145,6 +145,62 @@ Wizard: "Missing image for a specific language", 5 steps.
 18. "Back" from any step returns to the previous one with its answers intact. "Cancel" on step 1
     returns to the card lookup.
 
+## 2a. Taking a photo (on a phone)
+
+_Last change: first version — a photo page with shooting tips, a card outline, a spirit level, and
+cropping from four adjustable corners with perspective correction._
+
+Needs a real phone on the live site: the camera and the motion sensor only work over HTTPS, and a
+desktop has no level. Do it once on Android (Chrome) and once on iPhone (Safari) — they take the
+photo by two different means. Have a real card and its sleeve at hand.
+
+1. On an image step (fix files or evidence), tap "Take a photo". A dark full-screen page opens with
+   five tips (bare card on a plain background, light without flash, phone flat, fill the frame,
+   stand or rig) and two buttons: "Open the camera" and "Use my camera app instead".
+2. Tap "Open the camera". iPhone asks for "Motion & Orientation" access, then both phones ask for
+   the camera: allow both. The **rear** camera's picture appears with a dashed card-shaped outline.
+3. Tilt the phone: the bubble moves away from the centre and the text reads "Tilt the phone until it
+   is flat", in orange. Hold it flat above the card: the bubble centres and it turns green, "Flat —
+   hold still". It does not block the shot — it only tells.
+4. Fill the outline with the card and tap "Take the photo". The corner editor opens on the photo.
+5. **Automatic proposal** — on a plain table that contrasts with the card: "The card was found…",
+   and the four circles sit on the card's four corners. Repeat with the card on a surface of its own
+   border colour, or on a patterned cloth: either the corners are still right, or the message reads
+   "The card could not be found automatically…" with a card-shaped rectangle in the middle. A
+   proposal that is confidently *wrong* (corners on something else) is worth an issue, with the photo.
+6. **Dragging** — drag a circle with a finger: it follows, the outline follows, the page does not
+   scroll or zoom, and the circle cannot leave the photo. The dragged corner becomes the selected one
+   (purple), and the magnified view next to the arrows shows what is under it.
+7. **Arrows** — pick a corner in the "Corner" list (or tap its circle). Tap an arrow: the corner
+   moves by a hair, visible in the magnified view; hold the arrow: it keeps moving, and stops the
+   moment you let go. Put each corner exactly on the card's corner using the crosshair.
+8. Shoot the card on purpose from an angle (phone tipped ~20°), set the corners, tap "Crop and
+   straighten" ("Straightening…" shows for a moment). The result is the card alone, upright and
+   rectangular, with its text as sharp as in the original photo. "Adjust the corners" returns to the
+   editor with the same photo; "Retake" to the live picture.
+9. Cross two corners over (drag top-left past top-right) and tap "Crop and straighten": a message
+   asks for a simple four-sided shape, nothing else happens.
+10. "Keep the whole photo" skips the crop and shows the photo as shot.
+11. "Use this photo": back in the wizard, the photo is in the list (`photo-YYYYMMDD-HHMMSS-cropped.jpg`,
+    or without `-cropped` when kept whole) with its thumbnail, no rejection message, and the camera
+    indicator of the phone is off.
+12. Resolution — submit or download the zip and check the file's dimensions. Kept whole on
+    Android/Chrome: the sensor's full still size (e.g. 4000×3000 or more); on iPhone: the video size
+    (typically 1920×1080 or 3840×2160). Cropped: about the card's size in the photo, never more than
+    4096 px on the long side. Under 10 MB in every case.
+13. Refuse the camera when asked (or revoke it in the site settings and retry): a message says the
+    browser was not allowed, and "Use my camera app instead" still works — it opens the phone's
+    camera, and the photo taken there opens in the same corner editor ("Retake" then returns to the
+    tips).
+14. Refuse the motion sensor (iPhone): the camera still opens, with "No level on this device — keep
+    the phone parallel to the card." instead of the bubble.
+15. "Close" (top right) at any stage returns to the wizard with nothing added, and the camera
+    indicator goes off.
+16. Rotate the phone to landscape during the live view and in the corner editor: both stay usable.
+17. On a desktop with a webcam, "Take a photo" also works (no level; corners move with the mouse and
+    with the keyboard arrows when a circle has focus). On a browser without camera access the button
+    is not shown at all.
+
 ## 2b. The other wizards
 
 _Last change: first version; unlisted-printing folder key normalized, set-code errors told apart (PR #6)._

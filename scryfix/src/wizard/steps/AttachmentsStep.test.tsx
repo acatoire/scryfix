@@ -124,4 +124,31 @@ describe('AttachmentsStep', () => {
 
     expect(onChange).toHaveBeenCalledWith([existing[1]])
   })
+
+  it('has no "Take a photo" button where the browser cannot open a camera', () => {
+    render(<AttachmentsStep step={step} value={[]} onChange={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Take a photo' })).not.toBeInTheDocument()
+  })
+
+  it('opens the photo page and adds the photo kept there like any uploaded file', async () => {
+    vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia: vi.fn() } })
+    const onChange = vi.fn()
+    try {
+      render(<AttachmentsStep step={step} value={[]} onChange={onChange} />)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Take a photo' }))
+      expect(await screen.findByRole('dialog', { name: 'Take a photo of the card' })).toBeInTheDocument()
+
+      const photo = jpegFile('IMG_0001.JPG')
+      await userEvent.upload(screen.getByLabelText('Use my camera app instead'), photo)
+      await userEvent.click(await screen.findByRole('button', { name: 'Keep the whole photo' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Use this photo' }))
+
+      await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
+      expect((onChange.mock.calls[0][0] as Attachment[])[0].value).toMatchObject({ kind: 'file', file: photo, format: 'jpeg' })
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

@@ -1,0 +1,317 @@
+/* The photo page covers the whole screen, above the wizard. Dark whatever the theme: a viewfinder
+   on a white page is hard to judge a photo in. */
+.photo-capture {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: #0d0c10;
+  color: #f1eff5;
+  text-align: left;
+
+  button,
+  .wizard-file-button {
+    font-family: inherit;
+    font-size: 15px;
+    color: #f1eff5;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 8px;
+    padding: 10px 16px;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  button.photo-capture-primary {
+    font-weight: 600;
+    color: #fff;
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+}
+
+.photo-capture-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+}
+
+.photo-capture-tips,
+.photo-capture-review {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px 16px 24px;
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+
+  ol {
+    padding-left: 20px;
+  }
+
+  li + li {
+    margin-top: 10px;
+  }
+}
+
+.photo-capture-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.photo-capture-note {
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.photo-capture-live {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.photo-capture-viewfinder {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+}
+
+/* A Magic card is 63 × 88 mm. The outline is a target to fill, not a crop: the whole picture is kept. */
+.photo-capture-frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  height: 86%;
+  max-width: 90%;
+  aspect-ratio: 63 / 88;
+  transform: translate(-50%, -50%);
+  border: 2px dashed rgba(255, 255, 255, 0.85);
+  border-radius: 4.5% / 3.2%;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.photo-capture-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+}
+
+.photo-capture-level {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #ffb454;
+
+  &[data-level='yes'] {
+    color: #5fd38d;
+  }
+}
+
+.photo-capture-level-ring {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* Centred by the margins; the component only moves it with a transform, in % of its own size. */
+.photo-capture-level-bubble {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.photo-capture-review img {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: 0 auto;
+  border-radius: 8px;
+}
+
+/* Corner editor --------------------------------------------------------------------------- */
+
+.crop-editor {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 0 16px 24px;
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+/* Shrink-wraps the picture, so the overlay and the handles share its exact box. */
+.crop-editor-stage {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  line-height: 0;
+  touch-action: none;
+  user-select: none;
+
+  img {
+    display: block;
+    max-width: 100%;
+    max-height: 52vh;
+  }
+
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  polygon {
+    fill: rgba(170, 59, 255, 0.12);
+    stroke: #fff;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+/* Big enough for a thumb, hollow so the corner under it stays visible. */
+.photo-capture button.crop-editor-handle {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.15);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  touch-action: none;
+  cursor: grab;
+
+  &[aria-pressed='true'] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}
+
+.crop-editor-fine {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+/* The magnified view of the selected corner, with a crosshair on the exact point. */
+.crop-editor-loupe {
+  position: relative;
+  flex: none;
+  width: 112px;
+  height: 112px;
+  border: 2px solid #fff;
+  border-radius: 8px;
+  background-repeat: no-repeat;
+  background-color: #000;
+  overflow: hidden;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    background: var(--accent);
+  }
+
+  &::before {
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+  }
+
+  &::after {
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 1px;
+  }
+}
+
+.crop-editor-nudge {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  select {
+    font: inherit;
+    padding: 6px 8px;
+    border-radius: 6px;
+  }
+}
+
+.crop-editor-arrows {
+  display: grid;
+  grid-template-areas:
+    '. up .'
+    'left . right'
+    '. down .';
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(3, 40px);
+  gap: 4px;
+
+  button {
+    padding: 0;
+    font-size: 20px;
+    touch-action: manipulation;
+  }
+
+  [data-area='up'] {
+    grid-area: up;
+  }
+  [data-area='left'] {
+    grid-area: left;
+  }
+  [data-area='right'] {
+    grid-area: right;
+  }
+  [data-area='down'] {
+    grid-area: down;
+  }
+}

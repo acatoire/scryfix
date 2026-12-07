@@ -469,3 +469,54 @@ the CSP. The CI validator (`scripts/validateReportPr.ts`) still uses ajv directl
 
 Rule of thumb that follows: anything that only breaks under the CSP (eval, inline script/style, a new
 origin) is invisible to vitest. If a change could touch that, run `pnpm run e2e`.
+
+## Photo page: what "highest resolution" can and cannot mean in a browser
+
+`src/camera/` — "Take a photo" on the wizard's image steps opens a full-screen page (tips, live view
+with a card outline and a spirit level, review).
+
+- **Two capture paths, on purpose.** A `getUserMedia` video is the camera's preview stream, not its
+  sensor. Chrome on Android has `ImageCapture.takePhoto()`, which returns a real still — it is asked
+  for the largest size `getPhotoCapabilities()` lists. Safari on iOS and Firefox have no
+  `ImageCapture`: the photo is a frame of the video, so the video is requested with oversized
+  `ideal` dimensions to get the largest mode the device has. On an iPhone that is far below what the
+  Camera app shoots — hence the second button, "Use my camera app instead"
+  (`<input capture="environment">`), which hands over a full-resolution file but cannot show our
+  outline or level. Do not remove it as redundant.
+- **An oversized photo is shrunk, not refused** (`fitUnderLimit`): the 10 MB limit of
+  `attachmentRules.ts` applies to photos too, and rejecting a photo after the user framed and shot it
+  would be absurd. The photo then goes through `inspectAttachmentFile` like any upload.
+- **The level informs, it does not gate.** `deviceorientation` is absent on desktops, needs a
+  permission prompt on iOS (asked from the "Open the camera" tap — it is refused outside one), and
+  some users will prop the card at an angle on purpose. `beta`/`gamma` are 0 for a phone lying flat,
+  which is the pose for shooting a card on a table; tolerance 3°.
+- **An overlay, not a route**: the wizard's answers live in React state, a navigation would drop them.
+- **The on-screen outline is a target, not the crop.** Cropping happens afterwards, on the photo
+  itself, from four corners the user can see and move (`CropEditor.tsx`) — never silently from where
+  the outline happened to be on screen.
+- **Card detection is a proposal, and home-made on purpose** (`detectCard.ts`): background colour
+  from the photo's edges → largest blob that differs from it → its extreme points along the two
+  diagonals. No OpenCV: it is several megabytes of WebAssembly, which the CSP would need
+  `'wasm-unsafe-eval'` for, to do something the tips already set up for (plain contrasting surface).
+  It gives up (centred card-shaped default) rather than guess when the blob is too small, too large
+  or does not fill its own corners. Known blind spots: a card whose border is the colour of the
+  table, a busy background, a card rotated near 45° (the diagonal trick then picks edge midpoints).
+- **Arrows and a loupe, because a fingertip hides what it points at.** A corner can be dragged, but
+  the precise way is: pick the corner, watch its 4× magnified view, press the arrows (0.2% of the
+  photo per press, repeating while held). Corner moves are computed from the previous state, not the
+  rendered one — a held arrow fires faster than React renders, and steps were being lost.
+- **Straightening is a perspective transform in plain JS** (`geometry.ts`: 8-equation homography,
+  inverse mapping, bilinear). The output is as large as the selection's longest sides, and snapped
+  to 63:88 when within 12% of it — that snap is what undoes foreshortening; anything else (a detail
+  of a card, a non-card object) keeps its measured shape. It works on at most 4096 px on the long
+  side: iOS caps canvases near 16 MP and two copies of the pixels are in memory. So a 50 MP still is
+  reduced *when cropped* (not when kept whole) — still over 1000 dpi for a card filling the frame.
+- **Cropping is offered, not imposed**: "Keep the whole photo" is always there, and a photo from the
+  phone's camera app goes through the same editor.
+- **CSP**: nothing to add. A `MediaStream` on `video.srcObject` is not a fetch, the review image is a
+  `blob:` URL already allowed by `img-src`, and the bubble is moved through the CSSOM (React `style`),
+  which `style-src 'self'` does not block. The e2e scenario runs under the production CSP.
+- Not verified: anything on a real phone (see manual test plan 2a) — resolution actually obtained,
+  the iOS prompts, the level's feel, how well the detection does on real cards and tables, dragging
+  with a finger, and how long straightening a 12 MP photo takes. Only Chromium's fake camera and a
+  drawn "card" have run it.

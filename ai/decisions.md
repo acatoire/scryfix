@@ -469,3 +469,33 @@ the CSP. The CI validator (`scripts/validateReportPr.ts`) still uses ajv directl
 
 Rule of thumb that follows: anything that only breaks under the CSP (eval, inline script/style, a new
 origin) is invisible to vitest. If a change could touch that, run `pnpm run e2e`.
+
+## Photo page: what "highest resolution" can and cannot mean in a browser
+
+`src/camera/` — "Take a photo" on the wizard's image steps opens a full-screen page (tips, live view
+with a card outline and a spirit level, review).
+
+- **Two capture paths, on purpose.** A `getUserMedia` video is the camera's preview stream, not its
+  sensor. Chrome on Android has `ImageCapture.takePhoto()`, which returns a real still — it is asked
+  for the largest size `getPhotoCapabilities()` lists. Safari on iOS and Firefox have no
+  `ImageCapture`: the photo is a frame of the video, so the video is requested with oversized
+  `ideal` dimensions to get the largest mode the device has. On an iPhone that is far below what the
+  Camera app shoots — hence the second button, "Use my camera app instead"
+  (`<input capture="environment">`), which hands over a full-resolution file but cannot show our
+  outline or level. Do not remove it as redundant.
+- **An oversized photo is shrunk, not refused** (`fitUnderLimit`): the 10 MB limit of
+  `attachmentRules.ts` applies to photos too, and rejecting a photo after the user framed and shot it
+  would be absurd. The photo then goes through `inspectAttachmentFile` like any upload.
+- **The level informs, it does not gate.** `deviceorientation` is absent on desktops, needs a
+  permission prompt on iOS (asked from the "Open the camera" tap — it is refused outside one), and
+  some users will prop the card at an angle on purpose. `beta`/`gamma` are 0 for a phone lying flat,
+  which is the pose for shooting a card on a table; tolerance 3°.
+- **An overlay, not a route**: the wizard's answers live in React state, a navigation would drop them.
+- **The outline is a target, not a crop.** The whole frame is kept. Cropping to the outline would cut
+  file size a lot, but mapping the on-screen outline onto a still of another aspect ratio is where it
+  would go wrong silently; not done.
+- **CSP**: nothing to add. A `MediaStream` on `video.srcObject` is not a fetch, the review image is a
+  `blob:` URL already allowed by `img-src`, and the bubble is moved through the CSSOM (React `style`),
+  which `style-src 'self'` does not block. The e2e scenario runs under the production CSP.
+- Not verified: anything on a real phone (see manual test plan 2a) — resolution actually obtained,
+  the iOS prompts, the level's feel. Only Chromium's fake camera has run it.

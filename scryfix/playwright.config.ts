@@ -16,7 +16,17 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}/scryfix/`,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        // A fake camera (Chromium's built-in test pattern) granted without a prompt, for the photo
+        // page (e2e/photo-capture.spec.ts). No real device is ever opened.
+        launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
+      },
+    },
+  ],
   webServer: {
     // `--base`: vite.config.ts only sets the /scryfix/ base for `build`, and `preview` has to serve
     // the built files under the path they were built for.

@@ -145,6 +145,41 @@ Wizard: "Missing image for a specific language", 5 steps.
 18. "Back" from any step returns to the previous one with its answers intact. "Cancel" on step 1
     returns to the card lookup.
 
+## 2a. Taking a photo (on a phone)
+
+_Last change: first version — a photo page with shooting tips, a card outline and a spirit level._
+
+Needs a real phone on the live site: the camera and the motion sensor only work over HTTPS, and a
+desktop has no level. Do it once on Android (Chrome) and once on iPhone (Safari) — they take the
+photo by two different means. Have a real card and its sleeve at hand.
+
+1. On an image step (fix files or evidence), tap "Take a photo". A dark full-screen page opens with
+   five tips (bare card on a plain background, light without flash, phone flat, fill the frame,
+   stand or rig) and two buttons: "Open the camera" and "Use my camera app instead".
+2. Tap "Open the camera". iPhone asks for "Motion & Orientation" access, then both phones ask for
+   the camera: allow both. The **rear** camera's picture appears with a dashed card-shaped outline.
+3. Tilt the phone: the bubble moves away from the centre and the text reads "Tilt the phone until it
+   is flat", in orange. Hold it flat above the card: the bubble centres and it turns green, "Flat —
+   hold still". It does not block the shot — it only tells.
+4. Fill the outline with the card and tap "Take the photo". The photo is shown; pinch to zoom: the
+   card's small text is readable. "Retake" returns to the live picture; take it again.
+5. "Use this photo": back in the wizard, the photo is in the list (`photo-YYYYMMDD-HHMMSS.jpg`) with
+   its thumbnail, no rejection message, and the camera indicator of the phone is off.
+6. Resolution — open "View report.json" is not enough; submit or download the zip and check the
+   file's dimensions. On Android/Chrome they are the sensor's full still size (e.g. 4000×3000 or
+   more); on iPhone they are the video size (typically 1920×1080 or 3840×2160). The file is under
+   10 MB in both cases.
+7. Refuse the camera when asked (or revoke it in the site settings and retry): a message says the
+   browser was not allowed, and "Use my camera app instead" still works — it opens the phone's
+   camera, and the photo taken there is added to the list.
+8. Refuse the motion sensor (iPhone): the camera still opens, with "No level on this device — keep
+   the phone parallel to the card." instead of the bubble.
+9. "Close" (top right) at any stage returns to the wizard with nothing added, and the camera
+   indicator goes off.
+10. Rotate the phone to landscape during the live view: the picture and the outline stay usable.
+11. On a desktop with a webcam, "Take a photo" also works (no level). On a browser without camera
+    access the button is not shown at all.
+
 ## 2b. The other wizards
 
 _Last change: first version; unlisted-printing folder key normalized, set-code errors told apart (PR #6)._

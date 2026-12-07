@@ -58,7 +58,7 @@ layer (Phase 2+); don't introduce a server component.
 
 ## Architecture
 
-Four areas, each independently testable via pure functions kept out of React components:
+Five areas, each independently testable via pure functions kept out of React components:
 
 - **`src/lib/scryfall.ts`** — the only place that talks to `api.scryfall.com`. Rate-limits itself
   per Scryfall's hard limits (2/sec for `/cards/search`, 10/sec for everything else) via a per-bucket
@@ -80,6 +80,11 @@ Four areas, each independently testable via pure functions kept out of React com
   `downloadReportZip.ts` lazy-loads `jszip` (dynamic import, its own chunk) and bundles `report.json`
   plus every uploaded file into a downloadable zip, named by path convention
   `{report_id}_fix_1.png` / `{report_id}_evidence_1.png` per doc/project-plan.md §4.5.
+- **`src/camera/`** — the photo page opened by "Take a photo" on an attachments step. `camera.ts` is the
+  only place that touches `getUserMedia`/`ImageCapture` (full-resolution still where the browser has
+  it, video frame otherwise, shrunk under the attachment size limit); `level.ts` is the pure maths of
+  the spirit level; `PhotoCapture.tsx` is the page, lazy-loaded. Read "Photo page" in
+  `ai/decisions.md` before changing how a photo is captured.
 - **`src/data/scryfallLanguages.ts`** — static mirror of Scryfall's documented language list, used both
   as wizard `select` options and as the lang-code validation set in the URL parser above.
 

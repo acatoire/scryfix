@@ -1,7 +1,11 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
+import { isCameraSupported } from '../../camera/camera'
 import { ACCEPTED_FORMATS_LABEL, MAX_ATTACHMENT_BYTES, formatBytes, inspectAttachmentFile } from '../../report/attachmentRules'
 import type { Attachment, WizardStepDef } from '../types'
 import { INVALID_URL_MESSAGE, parseHttpUrl } from '../url'
+
+// Its own chunk: only someone who taps "Take a photo" downloads the camera page.
+const PhotoCapture = lazy(() => import('../../camera/PhotoCapture'))
 
 interface AttachmentsStepProps {
   step: WizardStepDef & { kind: 'attachments' }
@@ -13,6 +17,7 @@ function AttachmentsStep({ step, value = [], onChange }: AttachmentsStepProps) {
   const [urlDraft, setUrlDraft] = useState('')
   const [rejected, setRejected] = useState<string[]>([])
   const [urlError, setUrlError] = useState<string | null>(null)
+  const [takingPhoto, setTakingPhoto] = useState(false)
 
   // `accept="image/*"` on the input is only a hint to the file picker — every file is checked
   // here (size, and that its content really is an image) before it can reach the report.
@@ -98,6 +103,11 @@ function AttachmentsStep({ step, value = [], onChange }: AttachmentsStepProps) {
             }}
           />
         </label>
+        {isCameraSupported() && (
+          <button type="button" onClick={() => setTakingPhoto(true)}>
+            Take a photo
+          </button>
+        )}
         <span>or</span>
         <input
           type="url"
@@ -121,6 +131,17 @@ function AttachmentsStep({ step, value = [], onChange }: AttachmentsStepProps) {
       <p className="wizard-attachment-hint">
         {ACCEPTED_FORMATS_LABEL}, up to {formatBytes(MAX_ATTACHMENT_BYTES)} each.
       </p>
+      {takingPhoto && (
+        <Suspense fallback={null}>
+          <PhotoCapture
+            onClose={() => setTakingPhoto(false)}
+            onCapture={(file) => {
+              setTakingPhoto(false)
+              void addFiles([file])
+            }}
+          />
+        </Suspense>
+      )}
       {urlError && (
         <p className="wizard-error" role="alert">
           {urlError}

@@ -1,0 +1,161 @@
+/* The photo page covers the whole screen, above the wizard. Dark whatever the theme: a viewfinder
+   on a white page is hard to judge a photo in. */
+.photo-capture {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: #0d0c10;
+  color: #f1eff5;
+  text-align: left;
+
+  button,
+  .wizard-file-button {
+    font-family: inherit;
+    font-size: 15px;
+    color: #f1eff5;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 8px;
+    padding: 10px 16px;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  button.photo-capture-primary {
+    font-weight: 600;
+    color: #fff;
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+}
+
+.photo-capture-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+}
+
+.photo-capture-tips,
+.photo-capture-review {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px 16px 24px;
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+
+  ol {
+    padding-left: 20px;
+  }
+
+  li + li {
+    margin-top: 10px;
+  }
+}
+
+.photo-capture-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.photo-capture-note {
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.photo-capture-live {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.photo-capture-viewfinder {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+}
+
+/* A Magic card is 63 × 88 mm. The outline is a target to fill, not a crop: the whole picture is kept. */
+.photo-capture-frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  height: 86%;
+  max-width: 90%;
+  aspect-ratio: 63 / 88;
+  transform: translate(-50%, -50%);
+  border: 2px dashed rgba(255, 255, 255, 0.85);
+  border-radius: 4.5% / 3.2%;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.photo-capture-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+}
+
+.photo-capture-level {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #ffb454;
+
+  &[data-level='yes'] {
+    color: #5fd38d;
+  }
+}
+
+.photo-capture-level-ring {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* Centred by the margins; the component only moves it with a transform, in % of its own size. */
+.photo-capture-level-bubble {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.photo-capture-review img {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: 0 auto;
+  border-radius: 8px;
+}

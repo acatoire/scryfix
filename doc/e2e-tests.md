@@ -69,3 +69,9 @@ real APIs still answer the way the fakes do, that a real token has the right per
 the CI validator accepts the pull request. That is what [`manual-test-plan.md`](manual-test-plan.md)
 is for — it stays the pre-release check against the real services. Device Flow sign-in is not
 covered either (the build under test has no relay configured, so the token form is shown).
+
+The photo page (`photo-capture.spec.ts`) runs against Chromium's fake camera — a test pattern,
+granted without a prompt by the launch flags in `playwright.config.ts`. That proves the page's flow
+and that it works under the CSP; it says nothing about a real phone's resolution, rear-camera
+selection, the iOS permission prompts or the spirit level, which no desktop browser can fake. Those
+are section 2a of the manual test plan.

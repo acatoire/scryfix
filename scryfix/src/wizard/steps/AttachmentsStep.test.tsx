@@ -141,6 +141,8 @@ describe('AttachmentsStep', () => {
 
       const photo = jpegFile('IMG_0001.JPG')
       await userEvent.upload(screen.getByLabelText('Use my camera app instead'), photo)
+      await userEvent.click(await screen.findByRole('button', { name: 'Keep the whole photo' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Use this photo' }))
 
       await waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
       expect((onChange.mock.calls[0][0] as Attachment[])[0].value).toMatchObject({ kind: 'file', file: photo, format: 'jpeg' })

@@ -83,7 +83,9 @@ Five areas, each independently testable via pure functions kept out of React com
 - **`src/camera/`** — the photo page opened by "Take a photo" on an attachments step. `camera.ts` is the
   only place that touches `getUserMedia`/`ImageCapture` (full-resolution still where the browser has
   it, video frame otherwise, shrunk under the attachment size limit); `level.ts` is the pure maths of
-  the spirit level; `PhotoCapture.tsx` is the page, lazy-loaded. Read "Photo page" in
+  the spirit level; `geometry.ts` (perspective transform) and `detectCard.ts` (corner proposal) are the
+  pure maths of cropping, with `straighten.ts` as their canvas glue and `CropEditor.tsx` as the
+  four-corner editor; `PhotoCapture.tsx` is the page, lazy-loaded. Read "Photo page" in
   `ai/decisions.md` before changing how a photo is captured.
 - **`src/data/scryfallLanguages.ts`** — static mirror of Scryfall's documented language list, used both
   as wizard `select` options and as the lang-code validation set in the URL parser above.

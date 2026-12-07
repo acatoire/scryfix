@@ -71,7 +71,9 @@ is for — it stays the pre-release check against the real services. Device Flow
 covered either (the build under test has no relay configured, so the token form is shown).
 
 The photo page (`photo-capture.spec.ts`) runs against Chromium's fake camera — a test pattern,
-granted without a prompt by the launch flags in `playwright.config.ts`. That proves the page's flow
-and that it works under the CSP; it says nothing about a real phone's resolution, rear-camera
-selection, the iOS permission prompts or the spirit level, which no desktop browser can fake. Those
-are section 2a of the manual test plan.
+granted without a prompt by the launch flags in `playwright.config.ts` — and, for cropping, against
+a "photo" drawn in the page: a light quadrilateral on a dark background, whose detected corners and
+straightened result are checked pixel-wise. That proves the page's flow, the maths, and that it all
+works under the CSP; it says nothing about a real phone's resolution, rear-camera selection, the iOS
+permission prompts, the spirit level, finger dragging, or how the detection fares on real cards and
+tables. Those are section 2a of the manual test plan.

@@ -159,3 +159,159 @@
   margin: 0 auto;
   border-radius: 8px;
 }
+
+/* Corner editor --------------------------------------------------------------------------- */
+
+.crop-editor {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 0 16px 24px;
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+/* Shrink-wraps the picture, so the overlay and the handles share its exact box. */
+.crop-editor-stage {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  line-height: 0;
+  touch-action: none;
+  user-select: none;
+
+  img {
+    display: block;
+    max-width: 100%;
+    max-height: 52vh;
+  }
+
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  polygon {
+    fill: rgba(170, 59, 255, 0.12);
+    stroke: #fff;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+/* Big enough for a thumb, hollow so the corner under it stays visible. */
+.photo-capture button.crop-editor-handle {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.15);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  touch-action: none;
+  cursor: grab;
+
+  &[aria-pressed='true'] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}
+
+.crop-editor-fine {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+/* The magnified view of the selected corner, with a crosshair on the exact point. */
+.crop-editor-loupe {
+  position: relative;
+  flex: none;
+  width: 112px;
+  height: 112px;
+  border: 2px solid #fff;
+  border-radius: 8px;
+  background-repeat: no-repeat;
+  background-color: #000;
+  overflow: hidden;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    background: var(--accent);
+  }
+
+  &::before {
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+  }
+
+  &::after {
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 1px;
+  }
+}
+
+.crop-editor-nudge {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  select {
+    font: inherit;
+    padding: 6px 8px;
+    border-radius: 6px;
+  }
+}
+
+.crop-editor-arrows {
+  display: grid;
+  grid-template-areas:
+    '. up .'
+    'left . right'
+    '. down .';
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(3, 40px);
+  gap: 4px;
+
+  button {
+    padding: 0;
+    font-size: 20px;
+    touch-action: manipulation;
+  }
+
+  [data-area='up'] {
+    grid-area: up;
+  }
+  [data-area='left'] {
+    grid-area: left;
+  }
+  [data-area='right'] {
+    grid-area: right;
+  }
+  [data-area='down'] {
+    grid-area: down;
+  }
+}

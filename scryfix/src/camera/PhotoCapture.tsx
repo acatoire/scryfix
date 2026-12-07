@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import CropEditor from './CropEditor'
 import { capturePhoto, closeCamera, describeCameraError, isCameraSupported, openRearCamera } from './camera'
 import { bubbleOffset, isLevel, requestOrientationAccess } from './level'
 import './PhotoCapture.css'
@@ -9,7 +10,7 @@ interface PhotoCaptureProps {
   onClose: () => void
 }
 
-type Stage = 'tips' | 'live' | 'review'
+type Stage = 'tips' | 'live' | 'crop' | 'review'
 
 const CAMERA_ERRORS = {
   denied: 'The browser was not allowed to use the camera. Allow it in the site settings, or use your camera app below.',
@@ -17,7 +18,8 @@ const CAMERA_ERRORS = {
 }
 
 // A full-screen photo page for the wizard's image steps: how to shoot a card, then a live view with
-// a card-shaped frame and a spirit level, then a look at the result before keeping it.
+// a card-shaped frame and a spirit level, then the four corners of the card to crop and straighten
+// it, then a look at the result before keeping it.
 // It is an overlay rather than a route on purpose — the wizard's answers live in memory, and
 // navigating away would lose them.
 function PhotoCapture({ onCapture, onClose }: PhotoCaptureProps) {
@@ -27,20 +29,24 @@ function PhotoCapture({ onCapture, onClose }: PhotoCaptureProps) {
   const [shooting, setShooting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [orientation, setOrientation] = useState<{ beta: number; gamma: number } | null>(null)
+  // `shot` is the photo as taken; `photo` is what will be handed over (cropped, or the same).
+  const [shot, setShot] = useState<{ file: File; url: string } | null>(null)
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   // Mirrors `stream` for the unmount cleanup, which must not re-run every time the state changes.
   const streamRef = useRef<MediaStream | null>(null)
-  const photoUrlRef = useRef<string | null>(null)
+  const urlsRef = useRef(new Set<string>())
 
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     closeButtonRef.current?.focus()
+    // The set itself never changes, only its contents — safe to hold on to for the cleanup.
+    const urls = urlsRef.current
     return () => {
       // The camera light must go off with the page, however it was closed.
       if (streamRef.current) closeCamera(streamRef.current)
-      if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current)
+      for (const url of urls) URL.revokeObjectURL(url)
       opener?.focus()
     }
   }, [])
@@ -89,16 +95,33 @@ function PhotoCapture({ onCapture, onClose }: PhotoCaptureProps) {
     }
   }
 
+  function preview(file: File): { file: File; url: string } {
+    const url = URL.createObjectURL(file)
+    urlsRef.current.add(url)
+    return { file, url }
+  }
+
+  function release(item: { url: string } | null) {
+    if (!item) return
+    URL.revokeObjectURL(item.url)
+    urlsRef.current.delete(item.url)
+  }
+
+  // Every photo — shot here or with the camera app — goes to the corner editor first.
+  function handlePhoto(file: File) {
+    release(shot)
+    if (photo !== shot) release(photo)
+    setPhoto(null)
+    setShot(preview(file))
+    setStage('crop')
+  }
+
   async function handleShoot() {
     if (!stream || !videoRef.current) return
     setShooting(true)
     setError(null)
     try {
-      const file = await capturePhoto(stream, videoRef.current)
-      const url = URL.createObjectURL(file)
-      photoUrlRef.current = url
-      setPhoto({ file, url })
-      setStage('review')
+      handlePhoto(await capturePhoto(stream, videoRef.current))
     } catch {
       setError('The photo could not be taken. Try again.')
     } finally {
@@ -106,15 +129,19 @@ function PhotoCapture({ onCapture, onClose }: PhotoCaptureProps) {
     }
   }
 
-  const discardPhoto = useCallback(() => {
-    if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current)
-    photoUrlRef.current = null
-    setPhoto(null)
-  }, [])
-
   function handleRetake() {
-    discardPhoto()
-    setStage('live')
+    release(shot)
+    if (photo !== shot) release(photo)
+    setShot(null)
+    setPhoto(null)
+    // A photo from the camera app has no live view to go back to.
+    setStage(stream ? 'live' : 'tips')
+  }
+
+  function handleAdjust() {
+    if (photo !== shot) release(photo)
+    setPhoto(null)
+    setStage('crop')
   }
 
   const level = orientation ? isLevel(orientation.beta, orientation.gamma) : null
@@ -130,7 +157,7 @@ function PhotoCapture({ onCapture, onClose }: PhotoCaptureProps) {
         onChange={(event) => {
           const [file] = Array.from(event.target.files ?? [])
           event.target.value = ''
-          if (file) onCapture(file)
+          if (file) handlePhoto(file)
         }}
       />
     </label>
@@ -232,13 +259,33 @@ function PhotoCapture({ onCapture, onClose }: PhotoCaptureProps) {
         </div>
       )}
 
+      {stage === 'crop' && shot && (
+        <CropEditor
+          key={shot.url}
+          photo={shot.file}
+          url={shot.url}
+          onRetake={handleRetake}
+          onKeepWhole={() => {
+            setPhoto(shot)
+            setStage('review')
+          }}
+          onCropped={(file) => {
+            setPhoto(preview(file))
+            setStage('review')
+          }}
+        />
+      )}
+
       {stage === 'review' && photo && (
         <div className="photo-capture-review">
-          <img src={photo.url} alt="The photo you just took" />
+          <img src={photo.url} alt="The photo that will be added" />
           <p className="photo-capture-note">Zoom in: the text must be readable and no reflection may cross the card.</p>
           <div className="photo-capture-actions">
             <button type="button" onClick={handleRetake}>
               Retake
+            </button>
+            <button type="button" onClick={handleAdjust}>
+              Adjust the corners
             </button>
             <button type="button" className="photo-capture-primary" onClick={() => onCapture(photo.file)}>
               Use this photo

@@ -430,8 +430,12 @@ Rules the relay and its client follow (set while updating PR #10):
   The binding is optional in the code (absent in tests), and a 429 is retried by the app.
 - The relay address reaches the site's build through the repository variable `CORS_RELAY_URL`
   (`deploy.yml` → `VITE_CORS_RELAY_URL`), not a committed file: unset, the site keeps the PAT form.
-- Not verified: nothing here has run against a deployed relay or a real OAuth App, and whether the
-  free Cloudflare plan accepts the rate-limiting binding was not confirmed from its documentation.
+- Deployed 2026-12-07 on a free Cloudflare account, which accepts the rate-limiting binding. Checked
+  against the live relay: 403 without the site's `Origin`, 404 on any other path, a device code for
+  Scryfix's own app whatever body is sent, and the live site shows a code with no CSP violation.
+  The limit is loose in practice — 120 calls in a few seconds got 15 refusals, and an earlier 80 got
+  none: it slows a flood down, it does not hold anyone to exactly 30 a minute.
+- Not verified: a sign-in carried to the end (authorizing on GitHub with a real account).
 
 ## "+1" on reports only covers open PRs
 

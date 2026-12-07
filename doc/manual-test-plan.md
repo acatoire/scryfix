@@ -18,9 +18,11 @@ plan is for what they cannot tell — that the **real** GitHub and Scryfall beha
 
 You need:
 
-- A GitHub account and a **classic** personal access token with the `public_repo` scope. A
-  fine-grained token only works on repositories you own: fine for the repo owner, but it is not what
-  an outside contributor can use, so test with a classic one at least once.
+- A GitHub account. The live site signs you in by code ("Device Flow sign-in" in section 4), so no
+  token is needed there.
+- For the token steps of section 4 only: a local build made without `VITE_CORS_RELAY_URL`, and a
+  **classic** personal access token with the `public_repo` scope. A fine-grained token only works on
+  repositories you own: fine for the repo owner, but it is not what an outside contributor can use.
 - A few test files (anything will do, these are only examples):
   - `good.png` and `good.jpg` — ordinary card images, under 10 MB.
   - `IMG_0001.JPG` — a JPEG with an upper-case extension.
@@ -191,7 +193,8 @@ _Last change: the full-size preview is a proper dialog — Escape, Close button,
 
 ## 4. Submitting to GitHub
 
-_Last change: session restored after a reload, Disconnect button, token hint now asks for a classic token (#16)._
+_Last change: the live site now signs in by code — steps 1–3 and 7 (token form) only apply to a local
+build without the relay; on the live site, connect through "Device Flow sign-in" below instead._
 
 1. On the review screen, paste a wrong token and click "Connect GitHub". An error is shown, nothing
    is submitted.
@@ -222,14 +225,13 @@ _Last change: session restored after a reload, Disconnect button, token hint now
    finishes, wait for the error, go back online and click "Submit as GitHub PR" again. It succeeds,
    and the PR still has exactly one commit. "Error details" under the error never shows your token.
 
-### Device Flow sign-in (only once the relay is deployed)
+### Device Flow sign-in
 
-_Last change: the relay limits calls per IP address (step 10), and the site's build takes the relay
-address from the repository variable `CORS_RELAY_URL`._
+_Last change: the relay is deployed and the live site uses it (2026-12-07)._
 
-Needs a registered OAuth App, the deployed `relay/` Worker and a build made with
-`VITE_CORS_RELAY_URL` (on the live site: the repository variable `CORS_RELAY_URL`, see `relay/README.md`). Without them the app shows the token form of
-steps 1–3 above, and this subsection does not apply.
+This is what the live site shows. A local build only does the same when made with
+`VITE_CORS_RELAY_URL` (see `relay/README.md`) — and the relay only answers the live site's origin,
+so test this subsection on the live site.
 
 1. The review screen shows "Sign in with GitHub" instead of the token field. Click it: a code
    (`XXXX-XXXX`) and a link to `https://github.com/login/device` appear.

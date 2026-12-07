@@ -6,6 +6,7 @@ export const otherWizard: WizardConfig = {
   schemaVersion: '1.0',
   id: 'other',
   title: 'Other data error',
+  description: 'Anything else: rules text, mana cost, type line, rarity, duplicate entries…',
   steps: [
     {
       kind: 'select',

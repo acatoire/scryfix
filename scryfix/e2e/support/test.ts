@@ -99,8 +99,8 @@ export async function confirmCard(page: Page) {
 }
 
 // From the duplicate check to the first step of the chosen wizard.
-export async function startWizard(page: Page, wizardTitle = 'Missing image for a specific language') {
-  await page.getByLabel('What kind of problem is it?').selectOption({ label: wizardTitle })
+export async function startWizard(page: Page, wizardTitle = 'Missing language version') {
+  await page.getByRole('radio', { name: wizardTitle }).check()
   await page.getByRole('button', { name: 'Start report' }).click()
 }
 

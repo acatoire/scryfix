@@ -5,7 +5,10 @@ import type { WizardConfig } from '../types'
 export const missingImageLanguageWizard: WizardConfig = {
   schemaVersion: '1.0',
   id: 'missing_image_language',
-  title: 'Missing image for a specific language',
+  title: 'Missing language version',
+  description:
+    'The card exists in English, but Scryfall either says this printing does not exist in another ' +
+    'language, or lists that language version without returning its image.',
   steps: [
     {
       kind: 'select',

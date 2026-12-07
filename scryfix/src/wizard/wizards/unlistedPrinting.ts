@@ -7,6 +7,7 @@ export const unlistedPrintingWizard: WizardConfig = {
   schemaVersion: '1.0',
   id: 'unlisted_printing',
   title: 'Printing missing from Scryfall',
+  description: 'A whole printing (set, promo, variant) of this card is not listed on Scryfall at all.',
   steps: [
     {
       kind: 'setCode',

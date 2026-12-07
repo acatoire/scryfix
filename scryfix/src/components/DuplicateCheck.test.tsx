@@ -82,7 +82,11 @@ describe('DuplicateCheck', () => {
     render(<DuplicateCheck card={card} onStart={onStart} onCancel={() => {}} />)
     await screen.findByText('No existing reports for this card.')
 
-    await userEvent.selectOptions(screen.getByLabelText('What kind of problem is it?'), 'Other data error')
+    expect(screen.getByRole('radio', { name: 'Missing language version' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Missing language version' })).toHaveAccessibleDescription(
+      /exists in English/,
+    )
+    await userEvent.click(screen.getByText('Other data error'))
     await userEvent.click(screen.getByRole('button', { name: 'Start report' }))
     expect(onStart).toHaveBeenCalledWith('other')
   })
@@ -106,7 +110,7 @@ describe('DuplicateCheck', () => {
 
     // The known reports of this card are still shown.
     expect(await screen.findByRole('link', { name: '[missing_image_language] X' })).toBeInTheDocument()
-    expect(screen.queryByLabelText('What kind of problem is it?')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: 'What kind of problem is it?' })).not.toBeInTheDocument()
     expect(screen.getByText('Other data error')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
     expect(onStart).toHaveBeenCalledWith('other')

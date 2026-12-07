@@ -116,7 +116,7 @@ function DuplicateCheck({ card, onStart, onCancel, lockedWizardId }: DuplicateCh
                       </button>
                     </>
                   ) : (
-                    <GitHubConnect onConnected={() => setSignedIn(true)} />
+                    <GitHubConnect onConnected={() => setSignedIn(true)} purpose="confirm" />
                   )}
                   {confirmError && <p className="wizard-error">{confirmError}</p>}
                   <button type="button" className="wizard-link-button" disabled={sending} onClick={() => openConfirmation(null)}>

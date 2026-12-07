@@ -311,6 +311,49 @@
   align-items: flex-start;
 }
 
+/* `button.` on purpose: it must outrank the generic `.wizard button` rule above. */
+button.github-connect-button {
+  font-family: inherit;
+  padding: 12px 22px;
+  font-size: 17px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+  }
+}
+
+.github-connect-privacy {
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  p {
+    margin: 0 0 6px;
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 18px;
+  }
+
+  li + li {
+    margin-top: 4px;
+  }
+
+  a {
+    color: var(--accent);
+  }
+}
+
 .github-connect-hint {
   font-size: 13px;
   color: var(--text);

@@ -11,6 +11,14 @@ import { getGitHubAuth } from '../lib/githubAuth'
 
 interface GitHubConnectProps {
   onConnected: (username: string) => void
+  // What signing in is for on this screen — it names the button, so nobody wonders why a card
+  // report asks for their GitHub account.
+  purpose?: 'publish' | 'confirm'
+}
+
+const SIGN_IN_LABEL = {
+  publish: 'Connect GitHub to publish this report',
+  confirm: 'Connect GitHub to confirm this report',
 }
 
 // A reload within the same tab keeps the token in sessionStorage, and asking to sign in again
@@ -47,7 +55,11 @@ function useRestoredSession(onConnected: (username: string) => void): boolean {
 
 // Real sign-in (doc/project-plan.md §4.1): show a code + link, poll GitHub through the CORS relay
 // until the user authorizes. Only used once VITE_GITHUB_CLIENT_ID / VITE_CORS_RELAY_URL are set.
-function DeviceFlowConnect({ config, onConnected }: GitHubConnectProps & { config: DeviceFlowConfig }) {
+function DeviceFlowConnect({
+  config,
+  onConnected,
+  purpose = 'publish',
+}: GitHubConnectProps & { config: DeviceFlowConfig }) {
   const [code, setCode] = useState<DeviceCode | null>(null)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -107,22 +119,52 @@ function DeviceFlowConnect({ config, onConnected }: GitHubConnectProps & { confi
           </button>
         </p>
       ) : (
-        <p className="github-connect-hint">Sign in with GitHub to submit your report as a pull request.</p>
-      )}
-      {error && <p className="wizard-error">{error}</p>}
-      {!code && (
-        <button type="button" onClick={() => void handleStart()} disabled={starting || restoring}>
-          {restoring ? 'Checking…' : 'Sign in with GitHub'}
+        <button
+          type="button"
+          className="github-connect-button"
+          onClick={() => void handleStart()}
+          disabled={starting || restoring}
+        >
+          {restoring ? 'Checking…' : SIGN_IN_LABEL[purpose]}
         </button>
       )}
+      {error && <p className="wizard-error">{error}</p>}
+      {/* Every claim here is a property of the code, not a promise: the token lives in
+          sessionStorage (githubAuth.ts), the scope is fixed to public_repo by the relay, and the
+          relay forwards without storing (relay/worker.js). Change those, change this text. */}
+      <div className="github-connect-privacy">
+        <p>
+          <strong>What this gives Scryfix: nothing it can keep.</strong> The report is published by
+          your own browser, under your name — that is the only reason to connect.
+        </p>
+        <ul>
+          <li>You sign in on github.com. Your password never comes through this site.</li>
+          <li>
+            Scryfix has no server and no database. The access GitHub grants stays in this browser tab
+            and is forgotten when you close it; the relay it comes through only forwards it and
+            stores nothing.
+          </li>
+          <li>
+            It covers your <strong>public</strong> repositories only, which is what opening a pull
+            request needs. No private repository, no email address, no account settings.
+          </li>
+          <li>
+            You can withdraw it at any time on GitHub, under{' '}
+            <a href="https://github.com/settings/applications" target="_blank" rel="noreferrer">
+              Settings → Applications
+            </a>
+            .
+          </li>
+        </ul>
+      </div>
     </div>
   )
 }
 
-function GitHubConnect({ onConnected }: GitHubConnectProps) {
+function GitHubConnect({ onConnected, purpose }: GitHubConnectProps) {
   const deviceFlowConfig = getDeviceFlowConfig()
   return deviceFlowConfig ? (
-    <DeviceFlowConnect config={deviceFlowConfig} onConnected={onConnected} />
+    <DeviceFlowConnect config={deviceFlowConfig} onConnected={onConnected} purpose={purpose} />
   ) : (
     <PatConnect onConnected={onConnected} />
   )

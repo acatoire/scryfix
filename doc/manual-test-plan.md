@@ -227,14 +227,19 @@ build without the relay; on the live site, connect through "Device Flow sign-in"
 
 ### Device Flow sign-in
 
-_Last change: the relay is deployed and the live site uses it (2026-12-07)._
+_Last change: the button says what connecting is for, and a box under it explains what the access
+covers (step 1)._
 
 This is what the live site shows. A local build only does the same when made with
 `VITE_CORS_RELAY_URL` (see `relay/README.md`) — and the relay only answers the live site's origin,
 so test this subsection on the live site.
 
-1. The review screen shows "Sign in with GitHub" instead of the token field. Click it: a code
-   (`XXXX-XXXX`) and a link to `https://github.com/login/device` appear.
+1. The review screen shows a large "Connect GitHub to publish this report" button instead of the
+   token field, and under it a box explaining what the access covers (sign-in on github.com, kept in
+   this tab only, public repositories only, link to withdraw it). The "Settings → Applications" link
+   opens GitHub's list of authorized apps. On a card's known report, "👍 I have this problem too"
+   shows the same box with the button "Connect GitHub to confirm this report". Click the button: a
+   code (`XXXX-XXXX`) and a link to `https://github.com/login/device` appear.
 2. Open the link, enter the code, authorize the app. Back on Scryfix, within a few seconds:
    "Connected as {you}". The authorization page on GitHub named **Scryfix's** OAuth App and asked
    for access to public repositories only.

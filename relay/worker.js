@@ -2,6 +2,7 @@
 // github.com/login/device/code and /login/oauth/access_token send no CORS headers and don't answer
 // OPTIONS, so a browser can't call them directly. This forwards exactly those two POSTs and adds the
 // CORS headers. It holds no secret (Device Flow needs only the public client_id) and no state.
+// Calls are capped per IP address by the RATE_LIMITER binding declared in wrangler.toml.
 //
 // It is deliberately not a general proxy to github.com: the request body is never forwarded as
 // received. The client id, the scope and the grant type are fixed here, and the only thing taken
@@ -53,6 +54,15 @@ export default {
     const { pathname } = new URL(request.url)
     if (request.method !== 'POST' || (pathname !== DEVICE_CODE_PATH && pathname !== TOKEN_PATH)) {
       return json(404, { error: 'not_found', error_description: 'Not found.' }, cors)
+    }
+
+    // Counted only once the request is one the relay would forward, so a preflight costs nothing.
+    // Without the binding (tests, or a deployment that left it out) the relay runs unlimited.
+    if (env.RATE_LIMITER) {
+      const { success } = await env.RATE_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' })
+      if (!success) {
+        return json(429, { error: 'rate_limited', error_description: 'Too many sign-in requests — try again in a minute.' }, cors)
+      }
     }
 
     const params = new URLSearchParams({ client_id: clientId })

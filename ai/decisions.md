@@ -423,8 +423,15 @@ Rules the relay and its client follow (set while updating PR #10):
   calling the relay for up to 15 minutes after the user left the screen). One dropped request or 5xx does
   not end the sign-in — five in a row do.
 - Session restore (`useRestoredSession`) is shared by the PAT form and the Device Flow form.
-- The Worker has no rate limit of its own; a Cloudflare rate-limiting rule is a deployment step
-  (`relay/README.md`). Not verified: nothing here has run against a deployed relay or a real OAuth App.
+- The Worker limits itself: 30 forwarded calls a minute per IP address, through Cloudflare's
+  rate-limiting binding (`[[ratelimits]]` in `relay/wrangler.toml`). In the Worker rather than as a
+  dashboard rule because the relay is served from `workers.dev`, which is not a zone a dashboard rule
+  can be attached to with any certainty, and because a rule set by hand is a step someone forgets.
+  The binding is optional in the code (absent in tests), and a 429 is retried by the app.
+- The relay address reaches the site's build through the repository variable `CORS_RELAY_URL`
+  (`deploy.yml` → `VITE_CORS_RELAY_URL`), not a committed file: unset, the site keeps the PAT form.
+- Not verified: nothing here has run against a deployed relay or a real OAuth App, and whether the
+  free Cloudflare plan accepts the rate-limiting binding was not confirmed from its documentation.
 
 ## "+1" on reports only covers open PRs
 

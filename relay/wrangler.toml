@@ -6,5 +6,16 @@ compatibility_date = "2026-01-01"
 # Origin of the deployed site (no path, no trailing slash).
 ALLOWED_ORIGIN = "https://acatoire.github.io"
 # Client id of the GitHub OAuth App (public, not a secret). The relay only ever signs in for this
-# app, whatever a caller sends. Fill it in before deploying — the relay answers 500 without it.
-GITHUB_CLIENT_ID = ""
+# app, whatever a caller sends.
+GITHUB_CLIENT_ID = "Ov23liSJUQwcekrwuTmR"
+
+# At most 30 forwarded calls a minute per IP address — one sign-in polls every 5 seconds, so 12.
+# Counted per Cloudflare location and approximate: a brake on abuse, not an exact quota.
+# Needs wrangler 4.36 or later. `namespace_id` is any number unique within the Cloudflare account.
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60

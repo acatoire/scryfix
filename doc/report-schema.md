@@ -10,7 +10,8 @@ source of truth for the *what*.
 ## The concept
 
 - **One schema, every wizard.** `error_type` names the wizard (`missing_image_language` today,
-  `wrong_image_language`/`unlisted_printing`/`other` in Phase 3), and every field a wizard collects that *isn't* one of
+  `wrong_image_language`/`unlisted_printing`/`wrong_rules_text`/`wrong_mana_cost`/`wrong_rarity_or_price`/
+  `duplicate_entry`/`other` in Phase 3), and every field a wizard collects that *isn't* one of
   the shared ones (`description`, `evidence`, `fix_files`, `external_refs`) goes into `details` — a deliberately
   unconstrained `{"type": "object"}` in the schema. A new wizard never requires a schema change unless it adds a new
   *shared* field. See `doc/project-plan.md` §5.1/§6 for why `details` exists.

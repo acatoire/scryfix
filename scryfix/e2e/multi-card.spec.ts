@@ -32,7 +32,7 @@ test('two cards with the same problem go out as one pull request with one commit
   await page.getByRole('button', { name: 'Continue' }).click()
 
   // The shared description is carried over; the rest is asked again.
-  await page.getByLabel('Which language has a wrong or missing image?').selectOption({ label: 'French' })
+  await page.getByRole('radio', { name: 'French' }).check()
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByLabel(/I don't have this yet/).check()
   await page.getByRole('button', { name: 'Next' }).click()

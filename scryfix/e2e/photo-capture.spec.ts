@@ -7,7 +7,7 @@ async function openPhotoPage(page: Page) {
   await lookUpCard(page, 'https://scryfall.com/card/afc/183/cold-eyed-selkie')
   await confirmCard(page)
   await startWizard(page)
-  await page.getByLabel('Which language has a wrong or missing image?').selectOption({ label: 'French' })
+  await page.getByRole('radio', { name: 'French' }).check()
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Take a photo' }).click()
   return page.getByRole('dialog', { name: 'Take a photo of the card' })

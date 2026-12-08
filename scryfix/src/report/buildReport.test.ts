@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { ScryfallCard } from '../lib/scryfall'
 import type { Attachment } from '../wizard/types'
 import { missingImageLanguageWizard } from '../wizard/wizards/missingImageLanguage'
+import { duplicateEntryWizard } from '../wizard/wizards/duplicateEntry'
+import { wrongRulesTextWizard } from '../wizard/wizards/wrongRulesText'
 import { otherWizard } from '../wizard/wizards/other'
 import { unlistedPrintingWizard } from '../wizard/wizards/unlistedPrinting'
 import { wrongImageLanguageWizard } from '../wizard/wizards/wrongImageLanguage'
@@ -155,6 +157,27 @@ describe('buildReport — other wizards', () => {
     expect(report.error_type).toBe('wrong_image_language')
     expect(report.details).toEqual({ shown_as_language: 'en', should_be_language: 'fr' })
     expect(report.unlisted.is_unlisted).toBe(false)
+  })
+
+  it('puts the wrong and correct text of wrong_rules_text into details, with no fix files', () => {
+    const { report } = buildReport({
+      ...baseInput,
+      wizard: wrongRulesTextWizard,
+      answers: { text_field: 'Flavor text', shown_text: ' Old words ', correct_text: 'New words' },
+    })
+    expect(report.error_type).toBe('wrong_rules_text')
+    expect(report.details).toEqual({ text_field: 'Flavor text', shown_text: 'Old words', correct_text: 'New words' })
+    expect(report.fix_files).toEqual([])
+    expect(report.incomplete).toBe(false)
+  })
+
+  it('records the other entry of a duplicate_entry report', () => {
+    const { report } = buildReport({
+      ...baseInput,
+      wizard: duplicateEntryWizard,
+      answers: { duplicate_of: 'AFC #183', entry_to_keep: 'Not sure' },
+    })
+    expect(report.details).toEqual({ duplicate_of: 'AFC #183', entry_to_keep: 'Not sure' })
   })
 
   it('maps the other wizard category and description', () => {

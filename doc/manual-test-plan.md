@@ -78,7 +78,7 @@ _Last change: collector numbers with special characters; clearer Scryfall error 
 
 ## 1b. Known reports and choice of wizard
 
-_Last change: the wizard choice is a list of radio cards, each with an explanation; "Missing language version" renamed._
+_Last change: four more wizards in the choice — rules text, mana cost, rarity/price, duplicate entry._
 
 1. For a card with no report: "Checking existing reports…" then "No existing reports for this card."
 2. For a card that has an **open** report PR (use one of the open ones, or one you opened in
@@ -89,9 +89,10 @@ _Last change: the wizard choice is a list of radio cards, each with an explanati
 5. Block `api.github.com` in dev tools and look the card up again: open reports from the snapshot
    are still listed (or "Could not check existing reports — you can still continue." if the
    snapshot is unreachable too). "Start report" works either way.
-6. "What kind of problem is it?" shows the four wizards as radio cards, each with a title and a
+6. "What kind of problem is it?" shows the eight wizards as radio cards, each with a title and a
    short explanation: Missing language version, Image shown in the wrong language, Printing missing
-   from Scryfall, Other data error. The first is selected; tapping anywhere on a card selects it
+   from Scryfall, Wrong rules text, Wrong mana cost or color identity, Wrong rarity or price,
+   Duplicate entry, Other data error (always last). The first is selected; tapping anywhere on a card selects it
    and highlights it. Check it on a phone-width window too: the cards stack and the text wraps.
 7. "Back" returns to the card lookup. "Start report" opens the chosen wizard.
 8. Tick "Also search this card on Mythic Tools": a link "Search {card} on Mythic Tools" appears. It
@@ -114,11 +115,12 @@ _Last change: the wizard choice is a list of radio cards, each with an explanati
 
 ## 2. Wizard steps
 
-_Last change: links are validated; the "incomplete" box only shows while the step is empty (#17, #18)._
+_Last change: every choice in a wizard is a radio button — the languages as a grid of short buttons._
 
 Wizard: "Missing language version", 5 steps.
 
-1. **Language** — pick a language. A preview of that language's printing appears next to the form
+1. **Language** — the languages are radio buttons laid out as a grid (several per row, fewer on a
+   phone), none selected and "Next" disabled until one is picked. Pick one. A preview of that language's printing appears next to the form
    (or "No image found on Scryfall for this language…"). "Next" works.
 2. **Fix files (required)** — with nothing added, "Next" is disabled.
 3. The hint under the upload row reads "PNG, JPEG, GIF, WebP or AVIF, up to 10.0 MB each."
@@ -205,7 +207,8 @@ photo by two different means. Have a real card and its sleeve at hand.
 
 ## 2b. The other wizards
 
-_Last change: first version; unlisted-printing folder key normalized, set-code errors told apart (PR #6)._
+_Last change: items 8–11, the rules text, mana cost, rarity/price and duplicate-entry wizards; every
+choice is a list of radio buttons, no dropdowns left in the wizards._
 
 Section 2 covers "Missing language version". Run each of the others once, up to the
 review screen, and check `report.json` there.
@@ -213,8 +216,9 @@ review screen, and check `report.json` there.
 1. **Image shown in the wrong language** — two language questions, then the same upload, evidence,
    links and description steps as section 2. In `report.json`, `details` holds `shown_as_language`
    and `should_be_language`.
-2. **Other data error** — pick a category, and the description is **required** ("Next" disabled
-   while it is empty). `details.category_hint` holds the category.
+2. **Other data error** — pick a category (Type line, Card name, Artist, Legality, Other — the
+   kinds that have their own wizard are no longer listed), and the description is **required**
+   ("Next" disabled while it is empty). `details.category_hint` holds the category.
 3. **Printing missing from Scryfall**, set code step:
    - type `zzzzz` and click "Verify set": "Scryfall has no set with code "zzzzz"." and "Next" stays
      disabled;
@@ -231,6 +235,18 @@ review screen, and check `report.json` there.
    `reports/_unlisted/woe/{that hash}/`, and the `validate` check is green.
 7. Start the same wizard again for the same set: after "Verify set", the open PR from step 6 is
    listed under "Existing unlisted reports for this set".
+8. **Wrong rules text** — pick which text (Oracle, printed, flavor). "What does Scryfall show?" and
+   "What should it say?" are both **required** ("Next" disabled while empty); evidence, links and
+   description are optional, and there is **no** upload of a fix image. In `report.json`, `details`
+   holds `text_field`, `shown_text` and `correct_text`, trimmed, and `fix_files` is empty. Submit
+   it (section 4): the PR holds only the `.json` (plus any evidence image), and `validate` is green.
+9. **Wrong mana cost or color identity** — pick what is wrong; the two value fields show
+   `{2}{U}`-style examples and are both required. `details` holds `field`, `shown_value`,
+   `correct_value`.
+10. **Wrong rarity or price** — the explanation says prices come from the stores; same shape as
+    item 9 (`field` is Rarity, a price, or Store link).
+11. **Duplicate entry** — "The other entry…" is **required**; paste a Scryfall link or `AFC #183`.
+    Then "Which entry is the right one?". `details` holds `duplicate_of` and `entry_to_keep`.
 
 ## 3. Review screen and zip download
 

@@ -6,13 +6,14 @@ export const otherWizard: WizardConfig = {
   schemaVersion: '1.0',
   id: 'other',
   title: 'Other data error',
-  description: 'Anything else: rules text, mana cost, type line, rarity, duplicate entries…',
+  description: 'Anything the other reports do not cover: type line, card name, artist, legality…',
   steps: [
     {
       kind: 'select',
       id: 'category_hint',
       label: 'Which best describes the problem?',
-      options: ['Rules text', 'Mana cost / color identity', 'Type line', 'Pricing/rarity', 'Duplicate entries', 'Other'],
+      // Rules text, mana cost, rarity/price and duplicates have their own wizards now.
+      options: ['Type line', 'Card name', 'Artist', 'Legality', 'Other'],
     },
     {
       kind: 'textarea',

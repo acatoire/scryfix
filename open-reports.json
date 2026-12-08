@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-07T13:39:20Z",
+  "generated_at": "2026-12-08T14:34:05Z",
   "pull_requests": [
     {
       "number": 2,
@@ -30,16 +30,18 @@
       ]
     },
     {
-      "number": 37,
-      "title": "Prepare the sign-in relay for deployment on Cloudflare",
-      "html_url": "https://github.com/acatoire/scryfix/pull/37",
+      "number": 39,
+      "title": "[missing_image_language] Sterling Grove (INV #278)",
+      "html_url": "https://github.com/acatoire/scryfix/pull/39",
       "head_owner": "acatoire",
       "head_repo": "scryfix",
-      "head_branch": "axel/relay-deploy-prep",
+      "head_branch": "cfc9b078-cdb1-4532-8b40-96f436f1567c",
       "author": "acatoire",
-      "created_at": "2026-12-05T21:47:06Z",
-      "report_path": null,
-      "report_paths": []
+      "created_at": "2026-12-07T19:00:19Z",
+      "report_path": "reports/inv/278/cfc9b078-cdb1-4532-8b40-96f436f1567c.json",
+      "report_paths": [
+        "reports/inv/278/cfc9b078-cdb1-4532-8b40-96f436f1567c.json"
+      ]
     }
   ]
 }

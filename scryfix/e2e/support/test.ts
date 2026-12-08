@@ -117,7 +117,7 @@ export async function fillMissingImageWizard(
   page: Page,
   { language = 'French', fixImage = true, link, description }: MissingImageAnswers = {},
 ) {
-  await page.getByLabel('Which language has a wrong or missing image?').selectOption({ label: language })
+  await page.getByRole('radio', { name: language }).check()
   await page.getByRole('button', { name: 'Next' }).click()
 
   if (fixImage) {

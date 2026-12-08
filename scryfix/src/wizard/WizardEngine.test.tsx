@@ -44,7 +44,7 @@ describe('WizardEngine', () => {
     render(<WizardEngine config={missingImageLanguageWizard} card={card} onExit={() => {}} />)
 
     expect(nextButton()).toBeDisabled()
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'French')
+    await userEvent.click(screen.getByRole('radio', { name: 'French' }))
     expect(nextButton()).toBeEnabled()
 
     await userEvent.click(nextButton())
@@ -54,16 +54,16 @@ describe('WizardEngine', () => {
   it('going Back preserves the earlier answer', async () => {
     render(<WizardEngine config={missingImageLanguageWizard} card={card} onExit={() => {}} />)
 
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'French')
+    await userEvent.click(screen.getByRole('radio', { name: 'French' }))
     await userEvent.click(nextButton())
     await userEvent.click(screen.getByRole('button', { name: 'Back' }))
 
-    expect(screen.getByRole('combobox')).toHaveValue('fr')
+    expect(screen.getByRole('radio', { name: 'French' })).toBeChecked()
   })
 
   it('lets a required attachments step be skipped as incomplete', async () => {
     render(<WizardEngine config={missingImageLanguageWizard} card={card} onExit={() => {}} />)
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'French')
+    await userEvent.click(screen.getByRole('radio', { name: 'French' }))
     await userEvent.click(nextButton())
 
     expect(screen.getByText('Step 2 of 5')).toBeInTheDocument()
@@ -75,7 +75,7 @@ describe('WizardEngine', () => {
 
   it('uploading a file withdraws the skip-as-incomplete box, so the two can never both be set', async () => {
     render(<WizardEngine config={missingImageLanguageWizard} card={card} onExit={() => {}} />)
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'French')
+    await userEvent.click(screen.getByRole('radio', { name: 'French' }))
     await userEvent.click(nextButton())
     await userEvent.click(screen.getByRole('checkbox'))
     expect(screen.getByRole('checkbox')).toBeChecked()
@@ -95,7 +95,7 @@ describe('WizardEngine', () => {
   it('releases the preview of every uploaded file when the wizard goes away', async () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL')
     const { unmount } = render(<WizardEngine config={missingImageLanguageWizard} card={card} onExit={() => {}} />)
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'French')
+    await userEvent.click(screen.getByRole('radio', { name: 'French' }))
     await userEvent.click(nextButton())
     await userEvent.upload(screen.getByLabelText('Upload image', { selector: 'input' }), pngFile('fix.png'))
     await waitFor(() => expect(screen.getByText('fix.png')).toBeInTheDocument())
@@ -112,7 +112,7 @@ describe('WizardEngine', () => {
     render(<WizardEngine config={missingImageLanguageWizard} card={card} onExit={() => {}} />)
 
     // step 1: language
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'French')
+    await userEvent.click(screen.getByRole('radio', { name: 'French' }))
     await userEvent.click(nextButton())
     // step 2: fix_files (required) — skip as incomplete
     await userEvent.click(screen.getByRole('checkbox'))
@@ -162,7 +162,7 @@ describe('WizardEngine', () => {
       />,
     )
 
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'French')
+    await userEvent.click(screen.getByRole('radio', { name: 'French' }))
     await userEvent.click(nextButton())
     await userEvent.click(screen.getByRole('checkbox'))
     await userEvent.click(nextButton())

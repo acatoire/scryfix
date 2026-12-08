@@ -170,3 +170,45 @@ test('a token GitHub rejects is refused, and the report can still be downloaded 
   expect((await download).suggestedFilename()).toMatch(/\.zip$/)
   expect(github.writes).toEqual([])
 })
+
+test('a wrong-rules-text report goes out with the wrong and correct text, and no image', async ({ page, github }) => {
+  await lookUpCard(page, 'https://scryfall.com/card/afc/183/cold-eyed-selkie')
+  await confirmCard(page)
+  await startWizard(page, 'Wrong rules text')
+
+  const next = page.getByRole('button', { name: 'Next' })
+  await page.getByRole('radio', { name: 'Flavor text' }).check()
+  await next.click()
+  // Both texts are required: the reviewer has to know exactly which words change.
+  await expect(next).toBeDisabled()
+  await page.getByLabel('What does Scryfall show? Copy the wrong part').fill('The sea keeps its secrets.')
+  await next.click()
+  await expect(next).toBeDisabled()
+  await page.getByLabel('What should it say?').fill('The sea keeps all its secrets.')
+  await next.click()
+  await next.click() // evidence (optional)
+  await next.click() // links (optional)
+  await page.getByRole('button', { name: 'Review' }).click()
+
+  await connectGitHub(page)
+  await letAMinutePass(page)
+  await submit(page)
+  await expect(page.getByText('Submitted!')).toBeVisible()
+
+  const [commit] = github.commits.values()
+  const paths = Object.keys(commit.files)
+  expect(paths).toHaveLength(1)
+  const report = decodeJson(commit.files[paths[0]])
+  expect(paths[0]).toBe(`reports/afc/183/${report.report_id}.json`)
+  expect(report).toMatchObject({
+    error_type: 'wrong_rules_text',
+    details: {
+      text_field: 'Flavor text',
+      shown_text: 'The sea keeps its secrets.',
+      correct_text: 'The sea keeps all its secrets.',
+    },
+    fix_files: [],
+    incomplete: false,
+  })
+  expect(github.pullRequests[0].title).toBe('[wrong_rules_text] Cold-Eyed Selkie (AFC #183)')
+})

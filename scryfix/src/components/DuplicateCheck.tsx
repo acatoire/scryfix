@@ -4,6 +4,7 @@ import { UPSTREAM_REPO, confirmOpenReport, describeGitHubError } from '../lib/gi
 import { getGitHubAuth } from '../lib/githubAuth'
 import type { ScryfallCard } from '../lib/scryfall'
 import { WIZARDS } from '../wizard/wizards'
+import '../wizard/choice.css'
 import GitHubConnect from './GitHubConnect'
 import MythicToolCheck from './MythicToolCheck'
 
@@ -140,29 +141,31 @@ function DuplicateCheck({ card, onStart, onCancel, lockedWizardId }: DuplicateCh
         // to tap on a phone than a native dropdown.
         <fieldset className="wizard-choice" role="radiogroup" aria-labelledby="wizard-choice-legend">
           <legend id="wizard-choice-legend">What kind of problem is it?</legend>
-          {WIZARDS.map((wizard) => (
-            <label key={wizard.id} className="wizard-choice-option">
-              <input
-                type="radio"
-                name="wizard"
-                value={wizard.id}
-                checked={wizardId === wizard.id}
-                onChange={() => setWizardId(wizard.id)}
-                aria-labelledby={`wizard-choice-${wizard.id}`}
-                aria-describedby={wizard.description ? `wizard-choice-${wizard.id}-desc` : undefined}
-              />
-              <span className="wizard-choice-text">
-                <span id={`wizard-choice-${wizard.id}`} className="wizard-choice-title">
-                  {wizard.title}
-                </span>
-                {wizard.description && (
-                  <span id={`wizard-choice-${wizard.id}-desc`} className="wizard-choice-description">
-                    {wizard.description}
+          <div className="wizard-choice-options">
+            {WIZARDS.map((wizard) => (
+              <label key={wizard.id} className="wizard-choice-option">
+                <input
+                  type="radio"
+                  name="wizard"
+                  value={wizard.id}
+                  checked={wizardId === wizard.id}
+                  onChange={() => setWizardId(wizard.id)}
+                  aria-labelledby={`wizard-choice-${wizard.id}`}
+                  aria-describedby={wizard.description ? `wizard-choice-${wizard.id}-desc` : undefined}
+                />
+                <span className="wizard-choice-text">
+                  <span id={`wizard-choice-${wizard.id}`} className="wizard-choice-title">
+                    {wizard.title}
                   </span>
-                )}
-              </span>
-            </label>
-          ))}
+                  {wizard.description && (
+                    <span id={`wizard-choice-${wizard.id}-desc`} className="wizard-choice-description">
+                      {wizard.description}
+                    </span>
+                  )}
+                </span>
+              </label>
+            ))}
+          </div>
         </fieldset>
       )}
 

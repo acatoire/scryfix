@@ -266,6 +266,17 @@ submission (client-side validation, since there's no server to enforce it).
    `fix_file` rather than `evidence`. Cross-checks existing `_unlisted`
    reports for a possible match/duplicate before creating a new hashed folder — this cross-check depends on the
    duplicate-detection work also scheduled for Phase 3 (§11).
+4. **`wrong_rules_text`** *(Phase 3)* — which text is wrong (Oracle / printed / flavor), then what Scryfall shows and
+   what it should say, both **required**. No `fix_file`: the fix is the corrected text itself; `evidence` optional.
+5. **`wrong_mana_cost`** *(Phase 3)* — which value (mana cost / mana value / colors / color identity), shown vs
+   correct value, both **required**. No `fix_file`.
+6. **`wrong_rarity_or_price`** *(Phase 3)* — rarity, a price or a store link, shown vs correct value. Prices come
+   from the stores Scryfall pulls them from, so the wizard's explanation steers it to prices attached to the wrong
+   printing rather than ordinary market moves. No `fix_file`.
+7. **`duplicate_entry`** *(Phase 3)* — the same printing listed twice: the other entry (link or set + number,
+   **required**) and which one is right. No `fix_file`.
+
+The "Other" wizard (§5.4) keeps what none of these cover; its `category_hint` options no longer list the kinds above.
 
 ### 5.4 "Other" wizard *(Phase 3)*
 

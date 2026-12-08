@@ -12,8 +12,34 @@ describe('wizard registry', () => {
       'missing_image_language',
       'wrong_image_language',
       'unlisted_printing',
+      'wrong_rules_text',
+      'wrong_mana_cost',
+      'wrong_rarity_or_price',
+      'duplicate_entry',
       'other',
     ])
+  })
+
+  it('explains every wizard in the picker', () => {
+    for (const wizard of WIZARDS) expect(wizard.description?.length).toBeGreaterThan(0)
+  })
+
+  it('asks for both the wrong and the correct value in the data wizards', () => {
+    const pairs: Record<string, [string, string]> = {
+      wrong_rules_text: ['shown_text', 'correct_text'],
+      wrong_mana_cost: ['shown_value', 'correct_value'],
+      wrong_rarity_or_price: ['shown_value', 'correct_value'],
+    }
+    for (const [id, stepIds] of Object.entries(pairs)) {
+      for (const stepId of stepIds) {
+        expect(getWizard(id)!.steps.find((s) => s.id === stepId)).toMatchObject({ required: true })
+      }
+      expect(getWizard(id)!.steps.some((s) => s.id === 'fix_files')).toBe(false)
+    }
+    expect(getWizard('duplicate_entry')!.steps.find((s) => s.id === 'duplicate_of')).toMatchObject({
+      kind: 'text',
+      required: true,
+    })
   })
 
   it('looks a wizard up by id', () => {

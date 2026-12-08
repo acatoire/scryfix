@@ -25,6 +25,8 @@ Each can be built and shipped on its own, in any order, once Phase 2's GitHub wr
    extension).
 9. - [ ] ~~Extend the "mythic.tool" checkbox database to a multiple database compare tool.~~ (cancelled — the single
    mythic.tool checkbox from item 6 is enough)
+10. - [x] **Additional wizards**: `wrong_rules_text`, `wrong_mana_cost`, `wrong_rarity_or_price`, `duplicate_entry`
+    — the candidates listed below, as new config files only (no engine change).
 
 
 Items 1, 2, and 4 are all just new wizard definitions — same JSON-config mechanism from Phase 1 (§5), no new
@@ -32,9 +34,9 @@ architecture. Item 4 (`unlisted_printing`) is placed after item 3 (duplicate che
 "check for a possible duplicate before creating a new folder" behavior (§5.3) needs the duplicate-check feature to
 already exist.
 
-Beyond these six, other wizard candidates (not yet scoped): wrong rules text, wrong mana cost/color identity,
-pricing/rarity errors, duplicate entries — same mechanism, just new wizard definitions, whenever you want to schedule
-them.
+Other wizard candidates were: wrong rules text, wrong mana cost/color identity, pricing/rarity errors, duplicate
+entries — delivered as item 10. Type line, card name, artist and legality stay under `other` (`category_hint`)
+until reports show one of them is common enough for its own wizard.
 
 ## Implementation notes
 

@@ -1,0 +1,70 @@
+/* Radio cards: the wizard picker (DuplicateCheck) and every select step. */
+.wizard-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 1rem 0;
+  text-align: left;
+}
+
+.wizard-choice legend {
+  font-size: 15px;
+  color: var(--text-h);
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.wizard-choice-option {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.wizard-choice-option:has(input:checked) {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+}
+
+/* The options sit in their own container: a fieldset's legend would otherwise take a grid cell. */
+.wizard-choice-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wizard-choice-grid .wizard-choice-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+
+.wizard-choice-grid .wizard-choice-option {
+  padding: 10px 12px;
+  align-items: center;
+}
+
+.wizard-choice-option input {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.wizard-choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wizard-choice-title {
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.wizard-choice-description {
+  font-size: 14px;
+  color: var(--text);
+}

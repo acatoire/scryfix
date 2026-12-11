@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "report_id": "cfc9b078-cdb1-4532-8b40-96f436f1567c",
+  "created_at": "2026-12-07T18:59:17.271Z",
+  "error_type": "missing_image_language",
+  "card": {
+    "set": "inv",
+    "collector_number": "278",
+    "scryfall_id": "1d37be8a-3681-4f05-92ac-2616af20000c",
+    "name": "Sterling Grove",
+    "lang": "fr",
+    "scryfall_url": "https://scryfall.com/card/inv/278/fr/bosquet-solide-(sterling-grove)?utm_source=api"
+  },
+  "unlisted": {
+    "is_unlisted": false,
+    "set_code": null,
+    "collector_number_hash": null
+  },
+  "details": {
+    "affected_language": "fr"
+  },
+  "description": "",
+  "evidence": [],
+  "fix_files": [
+    {
+      "type": "image",
+      "path": "cfc9b078-cdb1-4532-8b40-96f436f1567c_fix_1.jpg",
+      "purpose": "correct_card_image"
+    }
+  ],
+  "external_refs": [],
+  "reporter": {
+    "github_username": "acatoire"
+  },
+  "incomplete": false,
+  "missing": []
+}
